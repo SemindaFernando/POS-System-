@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MotoParts POS</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div><strong>MotoParts POS</strong><span>Bike shop management</span></div>
+    <div id="user-box" hidden><span id="user-label"></span><button id="logout" class="quiet">Sign out</button></div>
+  </header>
+  <main>
+    <section id="auth" class="auth card">
+      <h1 id="auth-title">Welcome</h1>
+      <p id="auth-copy"></p>
+      <form id="auth-form">
+        <label>Username<input name="username" required autocomplete="username"></label>
+        <label>Password<input name="password" type="password" required autocomplete="current-password"></label>
+        <label id="confirm-label" hidden>Confirm password<input name="confirm" type="password" autocomplete="new-password"></label>
+        <button id="auth-submit" type="submit">Sign in</button>
+      </form>
+      <p id="auth-error" class="error" role="alert"></p>
+    </section>
+    <section id="application" hidden>
+      <div id="alert" class="alert" hidden></div>
+      <nav class="tabs" aria-label="POS sections">
+        <button class="tab active" data-tab="sales">Checkout</button>
+        <button class="tab" data-tab="inventory">Inventory</button>
+        <button class="tab owner-only" data-tab="grn">Receive stock</button>
+        <button class="tab owner-only" data-tab="credit">Customer credit</button>
+      </nav>
+      <section id="panel-sales" class="panel">
+        <div class="columns">
+          <div class="card">
+            <h2>Find parts</h2>
+            <label>Scan barcode or search part / bike model<input id="product-search" placeholder="Scan barcode, part number, model…" autocomplete="off"></label>
+            <div id="search-results" class="results"></div>
+          </div>
+          <div class="card">
+            <h2>Current sale</h2>
+            <div id="cart"></div>
+            <div class="sale-total">Total <strong id="cart-total">0.00</strong></div>
+            <form id="checkout-form">
+              <label>Customer name (required for credit)<input name="customer_name" autocomplete="name"></label>
+              <label>Phone<input name="customer_phone" autocomplete="tel"></label>
+              <label>Amount paid<input name="amount_paid" type="number" min="0" step="0.01" placeholder="Leave blank for full payment"></label>
+              <button type="submit">Complete sale &amp; print receipt</button>
+            </form>
+          </div>
+        </div>
+        <div id="receipt" class="receipt" hidden></div>
+      </section>
+      <section id="panel-inventory" class="panel" hidden>
+        <div class="card">
+          <div class="row"><h2>Parts inventory</h2><button id="new-product" class="owner-only">Add part</button></div>
+          <label>Search by part number, name, bike model, or barcode<input id="inventory-search" placeholder="Search inventory"></label>
+          <div class="table-wrap"><table><thead><tr><th>Part / name</th><th>Bike model</th><th>Barcode</th><th>Price</th><th>Stock</th></tr></thead><tbody id="inventory-rows"></tbody></table></div>
+        </div>
+        <form id="product-form" class="card" hidden>
+          <h2>Add or update part</h2>
+          <div class="form-grid">
+            <label>Part number<input name="part_number" required></label>
+            <label>Part name<input name="name" required></label>
+            <label>Bike model<input name="model"></label>
+            <label>Barcode<input name="barcode"></label>
+            <label>Selling price<input name="price" type="number" min="0" step="0.01" required></label>
+            <label>Unit cost<input name="cost" type="number" min="0" step="0.01" value="0"></label>
+            <label>On-hand stock<input name="stock" type="number" min="0" step="1" value="0" required></label>
+            <label>Low-stock alert at<input name="low_stock" type="number" min="0" step="1" value="5" required></label>
+          </div>
+          <button type="submit">Save part</button> <button type="button" id="cancel-product" class="quiet">Cancel</button>
+        </form>
+      </section>
+      <section id="panel-grn" class="panel" hidden>
+        <div class="columns">
+          <form id="grn-form" class="card">
+            <h2>Supplier goods received note</h2>
+            <label>Supplier name<input name="supplier_name" required></label>
+            <label>Supplier phone<input name="supplier_phone"></label>
+            <label>Part number or barcode<input id="grn-search" autocomplete="off" placeholder="Find an existing part"></label>
+            <div id="grn-results" class="results"></div>
+            <div id="grn-cart"></div>
+            <button type="submit">Record goods received</button>
+          </form>
+          <div class="card">
+            <h2>Receiving stock</h2>
+            <p>Add the supplier and quantities received. Stock is increased and the latest purchase cost is saved to inventory.</p>
+            <p>Every GRN is saved with a unique reference for tracking.</p>
+          </div>
+        </div>
+      </section>
+      <section id="panel-credit" class="panel" hidden>
+        <div class="card">
+          <h2>Outstanding customer credit</h2>
+          <p>Record payments against a customer's oldest outstanding bills first.</p>
+          <div class="table-wrap"><table><thead><tr><th>Customer</th><th>Phone</th><th>Balance</th><th>Payment</th></tr></thead><tbody id="credit-rows"></tbody></table></div>
+        </div>
+      </section>
+    </section>
+  </main>
+  <script src="/app.js" defer></script>
+</body>
+</html>

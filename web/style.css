@@ -1,0 +1,75 @@
+:root {
+  color-scheme: light;
+  font: 15px/1.45 "Segoe UI", Arial, sans-serif;
+  color: #17212b;
+  background: #f3f5f7;
+  --blue: #145da0;
+  --border: #dce2e8;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+.topbar { background: #142638; color: white; padding: 14px max(calc((100vw - 1180px)/2), 20px); display: flex; align-items: center; justify-content: space-between; }
+.topbar strong { font-size: 19px; }
+.topbar span { margin-left: 12px; color: #bdc9d4; }
+main { max-width: 1180px; margin: 26px auto; padding: 0 18px 50px; }
+.card { background: white; border: 1px solid var(--border); border-radius: 9px; padding: 20px; margin-bottom: 18px; box-shadow: 0 2px 8px #1c344511; }
+h1,h2 { margin: 0 0 15px; }
+h2 { font-size: 19px; }
+p { color: #586574; }
+label { display: block; font-size: 13px; font-weight: 600; margin: 11px 0; }
+input { font: inherit; border: 1px solid #bac5d0; border-radius: 5px; background: white; padding: 9px 10px; width: 100%; margin-top: 5px; }
+input:focus { outline: 2px solid #78a8d1; border-color: var(--blue); }
+button { font: inherit; border: 0; border-radius: 5px; padding: 9px 14px; cursor: pointer; color: white; background: var(--blue); }
+button:hover { filter: brightness(.92); }
+button:focus-visible { outline: 3px solid #85b9e8; }
+button.quiet { color: white; background: transparent; border: 1px solid #98aabb; }
+.auth { max-width: 440px; margin: 60px auto; }
+.auth form { display: grid; gap: 5px; }
+.auth form button { margin-top: 8px; }
+.tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--border); margin-bottom: 19px; }
+.tab { color: #435367; background: transparent; border-radius: 5px 5px 0 0; }
+.tab.active { color: white; background: var(--blue); }
+.columns { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: start; }
+.results { max-height: 330px; overflow: auto; }
+.result { width: 100%; display: flex; align-items: center; justify-content: space-between; text-align: left; background: #f7f9fb; color: #17212b; border: 1px solid var(--border); margin-top: 5px; }
+.result small,.cart-line small { display: block; color: #667586; font-weight: normal; }
+.cart-line { display: grid; grid-template-columns: minmax(100px,1fr) 75px auto 30px; gap: 9px; align-items: center; border-bottom: 1px solid var(--border); padding: 9px 0; }
+.cart-line input { min-width: 0; margin: 0; padding: 6px; }
+.cart-line label { margin: 0; font-size: 11px; }
+.cart-line label input { display: block; }
+.remove { background: transparent; color: #b33030; padding: 3px; font-size: 20px; }
+.sale-total { border-top: 2px solid var(--border); margin: 12px 0; padding-top: 12px; display: flex; justify-content: space-between; font-size: 18px; }
+.row { display: flex; justify-content: space-between; align-items: start; }
+.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
+.table-wrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; }
+th,td { border-bottom: 1px solid var(--border); text-align: left; padding: 10px 8px; }
+th { color: #546372; font-size: 12px; text-transform: uppercase; }
+.low-stock { background: #fff3e5; }
+.alert { padding: 11px 14px; border-radius: 5px; margin: 0 0 16px; }
+.alert.success { background: #e6f4ea; color: #216636; }
+.error { color: #a32121; }
+.alert.error { background: #ffebeb; }
+.muted { color: #7a8794; }
+.payment-form { display: flex; gap: 6px; }
+.payment-form input { width: 110px; margin: 0; padding: 6px; }
+.payment-form button { padding: 6px 9px; }
+.receipt-paper { display: none; }
+.center { text-align: center; }
+.receipt-paper span { float: right; }
+@media (max-width: 760px) {
+  .columns { grid-template-columns: 1fr; }
+  .form-grid { grid-template-columns: 1fr; }
+  .topbar { padding: 12px 16px; }
+  .topbar span { display: none; }
+}
+@media print {
+  body * { visibility: hidden !important; }
+  #receipt, #receipt * { visibility: visible !important; }
+  #receipt { display: block !important; position: absolute; left: 0; top: 0; width: 80mm; }
+  .receipt-paper { display: block !important; font: 12px/1.35 monospace; color: black; }
+  .receipt-paper h2 { font: bold 16px monospace; text-align: center; }
+  .receipt-paper p { color: black; margin: 5px 0; }
+  .receipt-paper hr { border: 0; border-top: 1px dashed black; }
+  @page { size: 80mm auto; margin: 3mm; }
+}
