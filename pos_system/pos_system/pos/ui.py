@@ -13,12 +13,16 @@ from .widgets import (
     THEME,
     BarChartCanvas,
     DonutChartCanvas,
+    ModernScrollbar,
     PillBadge,
     RoundedButton,
     RoundedCard,
     RoundedEntry,
+    RoundedSelect,
+    ScrollablePage,
     draw_rounded_rect,
     font,
+    install_touch_and_wheel_scroll,
     money,
 )
 
@@ -84,6 +88,7 @@ def setup_styles(root):
     style.configure("TCheckbutton", background=THEME["bg_card"], foreground=THEME["text"], font=font(9))
     style.map("TCheckbutton", background=[("active", THEME["bg_card"])])
 
+    style.layout("Treeview", [("Treeview.treearea", {"sticky": "nswe"})])
     style.configure("Treeview",
                     background="#FFFFFF",
                     fieldbackground="#FFFFFF",
@@ -106,17 +111,17 @@ def setup_styles(root):
 
 
 def make_tree(parent, columns, height=12):
-    """Borderless flat Treeview designed to live cleanly inside RoundedCard."""
+    """Borderless flat Treeview with ModernScrollbar inside RoundedCard."""
     frame = tk.Frame(parent, bg=THEME["bg_card"], bd=0)
     tree = ttk.Treeview(frame, columns=[c[0] for c in columns], show="headings",
                         height=height, selectmode="browse")
     for key, heading, width, anchor in columns:
         tree.heading(key, text=heading, anchor=anchor)
         tree.column(key, width=width, anchor=anchor)
-    scroll = ttk.Scrollbar(frame, orient="vertical", command=tree.yview)
+    scroll = ModernScrollbar(frame, command=tree.yview, bg_parent=THEME["bg_card"], width=10)
     tree.configure(yscrollcommand=scroll.set)
     tree.pack(side="left", fill="both", expand=True)
-    scroll.pack(side="right", fill="y")
+    scroll.pack(side="right", fill="y", padx=(4, 0))
     tree.tag_configure("odd", background="#FFFFFF")
     tree.tag_configure("even", background="#F8FAFC")
     tree.tag_configure("low", foreground=THEME["danger"], background=THEME["danger_soft"])
@@ -168,7 +173,8 @@ class FormDialog(tk.Toplevel):
                     choices = [(None, "")] + choices
                 labels = [label for _, label in choices]
                 self.maps[f["key"]] = {label: cid for cid, label in choices}
-                widget = ttk.Combobox(body, textvariable=var, values=labels, state="readonly", width=31)
+                widget = RoundedSelect(body, textvariable=var, values=labels, width=265,
+                                       height=36, radius=10, bg_parent=THEME["bg_card"])
                 current = initial.get(f["key"])
                 match = next((label for cid, label in choices if cid == current), None)
                 if match is not None:
@@ -349,26 +355,11 @@ class DashboardTab(tk.Frame):
         self.sel_month_name = tk.StringVar(value=calendar.month_name[now.month])
         self.month_names = [calendar.month_name[m] for m in range(1, 13)]
 
-        self.canvas = tk.Canvas(self, bg=THEME["bg_app"], highlightthickness=0, bd=0)
-        self.vbar = ttk.Scrollbar(self, orient="vertical", command=self.canvas.yview)
-        self.canvas.configure(yscrollcommand=self.vbar.set)
-        self.vbar.pack(side="right", fill="y")
-        self.canvas.pack(side="left", fill="both", expand=True)
-
-        self.inner = tk.Frame(self.canvas, bg=THEME["bg_app"])
-        self.inner_id = self.canvas.create_window((0, 0), window=self.inner, anchor="nw")
-        self.inner.bind("<Configure>", lambda e: self.canvas.configure(scrollregion=self.canvas.bbox("all")))
-        self.canvas.bind("<Configure>", lambda e: self.canvas.itemconfigure(self.inner_id, width=e.width))
-        self.canvas.bind_all("<MouseWheel>", self._on_wheel)
+        self.scroller = ScrollablePage(self, bg=THEME["bg_app"])
+        self.scroller.pack(fill="both", expand=True)
+        self.inner = self.scroller.inner
 
         self._build_ui()
-
-    def _on_wheel(self, event):
-        if not self.winfo_exists() or self.app.active_name != "Dashboard":
-            return
-        if isinstance(event.widget, ttk.Treeview):
-            return
-        self.canvas.yview_scroll(int(-1 * (event.delta / 120)), "units")
 
     def _build_ui(self):
         pad = tk.Frame(self.inner, bg=THEME["bg_app"], padx=16, pady=14)
@@ -393,18 +384,20 @@ class DashboardTab(tk.Frame):
         ctrl.pack(side="right")
         tk.Label(ctrl, text="Month", bg=THEME["bg_card"], fg=THEME["text_secondary"],
                  font=font(9, "bold")).pack(side="left", padx=(0, 6))
-        self.month_box = ttk.Combobox(ctrl, textvariable=self.sel_month_name,
-                                      values=self.month_names, state="readonly", width=13)
+        self.month_box = RoundedSelect(
+            ctrl, textvariable=self.sel_month_name, values=self.month_names,
+            width=128, height=34, radius=9, bg_parent=THEME["bg_card"],
+            on_change=lambda _v: self.refresh())
         self.month_box.pack(side="left", padx=(0, 10))
-        self.month_box.bind("<<ComboboxSelected>>", lambda e: self.refresh())
 
         tk.Label(ctrl, text="Year", bg=THEME["bg_card"], fg=THEME["text_secondary"],
                  font=font(9, "bold")).pack(side="left", padx=(0, 6))
         self.year_var_str = tk.StringVar(value=str(self.sel_year.get()))
-        self.year_box = ttk.Combobox(ctrl, textvariable=self.year_var_str,
-                                     values=[str(self.sel_year.get())], state="readonly", width=7)
+        self.year_box = RoundedSelect(
+            ctrl, textvariable=self.year_var_str, values=[str(self.sel_year.get())],
+            width=84, height=34, radius=9, bg_parent=THEME["bg_card"],
+            on_change=lambda _v: self.refresh())
         self.year_box.pack(side="left", padx=(0, 12))
-        self.year_box.bind("<<ComboboxSelected>>", lambda e: self.refresh())
 
         RoundedButton(ctrl, text="This Month", variant="subtle", radius=10,
                       command=self.set_this_month, bg_parent=THEME["bg_card"]).pack(side="left", padx=(0, 6))
@@ -1048,14 +1041,15 @@ class POSTab(tk.Frame):
         self.search_entry.pack(fill="x", pady=(0, 10))
         self.search_entry.bind_return(lambda e: self.on_enter())
 
+        RoundedButton(left, text="+ Add Selected to Cart", variant="primary", radius=11,
+                      height=38, command=self.add_selected,
+                      bg_parent=THEME["bg_card"]).pack(side="bottom", anchor="e", pady=(10, 0))
+
         frame, self.ptree = make_tree(left, [("code", "Code", 85, "w"), ("name", "Product", 220, "w"),
                                              ("price", "Price", 85, "e"), ("stock", "Stock", 65, "e")])
         frame.pack(fill="both", expand=True)
         self.ptree.bind("<Double-1>", lambda e: self.add_selected())
         self.ptree.bind("<Return>", lambda e: self.add_selected())
-        RoundedButton(left, text="+ Add Selected to Cart", variant="primary", radius=11,
-                      height=38, command=self.add_selected,
-                      bg_parent=THEME["bg_card"]).pack(anchor="e", pady=(10, 0))
 
         # ---- Right rounded card: Cart & Payment
         right_card = RoundedCard(
@@ -1063,50 +1057,19 @@ class POSTab(tk.Frame):
             title="Current Sale",
             subtitle="Review cart items, apply discount, and complete checkout", padding=14)
         right_card.grid(row=0, column=1, sticky="nsew", padx=(8, 0))
+        self.cart_badge = PillBadge(right_card.header_right, text="0 items",
+                                    bg_color=THEME["primary_soft"], fg_color=THEME["primary"],
+                                    bg_parent=THEME["bg_card"])
+        self.cart_badge.pack(anchor="e")
         right = right_card.body
 
-        frame, self.ctree = make_tree(right, [("code", "Code", 70, "w"), ("name", "Item", 170, "w"),
-                                              ("qty", "Qty", 45, "e"), ("price", "Price", 75, "e"),
-                                              ("total", "Total", 85, "e")], height=7)
-        frame.pack(fill="both", expand=True)
-
-        bar = tk.Frame(right, bg=THEME["bg_card"])
-        bar.pack(fill="x", pady=8)
-        for text, cmd, var, w in [
-            ("+", lambda: self.change_qty(1), "subtle", 42),
-            ("-", lambda: self.change_qty(-1), "subtle", 42),
-            ("Set Qty", self.set_qty, "subtle", 78),
-            ("Remove", self.remove_item, "subtle", 78),
-            ("Clear Cart", self.clear_cart, "danger", 92),
-        ]:
-            side = "right" if text == "Clear Cart" else "left"
-            RoundedButton(bar, text=text, variant=var, radius=9, height=32, width=w,
-                          command=cmd, bg_parent=THEME["bg_card"]).pack(side=side, padx=2)
-
-        # Rounded dark total banner
-        banner = RoundedCard(right, bg_parent=THEME["bg_card"], card_bg=THEME["bg_sidebar"],
-                             border_color="#1E293B", radius=14, shadow=False, padding=12, auto_height=True)
-        banner.pack(fill="x", pady=(0, 8))
-        bbody = banner.body
-        self.subtotal_var = tk.StringVar()
-        self.total_var = tk.StringVar()
-        self.change_var = tk.StringVar()
-
-        top_b = tk.Frame(bbody, bg=THEME["bg_sidebar"])
-        top_b.pack(fill="x")
-        tk.Label(top_b, text="Subtotal", bg=THEME["bg_sidebar"], fg="#94A3B8", font=font(9)).pack(side="left")
-        tk.Label(top_b, textvariable=self.subtotal_var, bg=THEME["bg_sidebar"],
-                 fg="#E2E8F0", font=font(10, "bold")).pack(side="right")
-
-        mid_b = tk.Frame(bbody, bg=THEME["bg_sidebar"])
-        mid_b.pack(fill="x", pady=(4, 0))
-        tk.Label(mid_b, text="TOTAL DUE", bg=THEME["bg_sidebar"], fg="#FFFFFF",
-                 font=font(12, "bold")).pack(side="left")
-        tk.Label(mid_b, textvariable=self.total_var, bg=THEME["bg_sidebar"],
-                 fg="#60A5FA", font=font(20, "bold")).pack(side="right")
+        # Pack bottom checkout controls FIRST so PAY button is never clipped on smaller screens
+        RoundedButton(right, text="PAY & PRINT RECEIPT", variant="success", radius=12,
+                      height=44, btn_font=font(11, "bold"), command=self.pay,
+                      bg_parent=THEME["bg_card"]).pack(side="bottom", fill="x", pady=(10, 0))
 
         form = tk.Frame(right, bg=THEME["bg_card"])
-        form.pack(fill="x")
+        form.pack(side="bottom", fill="x")
         form.columnconfigure(1, weight=1)
         form.columnconfigure(3, weight=1)
         self.customer = tk.StringVar()
@@ -1116,32 +1079,70 @@ class POSTab(tk.Frame):
 
         tk.Label(form, text="Customer", bg=THEME["bg_card"], fg=THEME["text_secondary"],
                  font=font(9, "bold")).grid(row=0, column=0, sticky="w", pady=4, padx=(0, 8))
-        self.customer_box = ttk.Combobox(form, textvariable=self.customer, state="readonly")
+        self.customer_box = RoundedSelect(form, textvariable=self.customer, values=[],
+                                          width=240, height=34, radius=9, bg_parent=THEME["bg_card"])
         self.customer_box.grid(row=0, column=1, columnspan=3, sticky="ew", pady=4)
 
         tk.Label(form, text="Discount", bg=THEME["bg_card"], fg=THEME["text_secondary"],
                  font=font(9, "bold")).grid(row=1, column=0, sticky="w", pady=4, padx=(0, 8))
-        RoundedEntry(form, textvariable=self.discount, width=110, height=34, radius=9,
+        RoundedEntry(form, textvariable=self.discount, width=105, height=34, radius=9,
                      justify="right", bg_parent=THEME["bg_card"]).grid(row=1, column=1, sticky="ew", pady=4, padx=(0, 12))
 
         tk.Label(form, text="Payment", bg=THEME["bg_card"], fg=THEME["text_secondary"],
                  font=font(9, "bold")).grid(row=1, column=2, sticky="w", pady=4, padx=(0, 8))
-        ttk.Combobox(form, textvariable=self.method, values=PAYMENT_METHODS,
-                     state="readonly").grid(row=1, column=3, sticky="ew", pady=4)
+        RoundedSelect(form, textvariable=self.method, values=PAYMENT_METHODS,
+                      width=135, height=34, radius=9, bg_parent=THEME["bg_card"]).grid(row=1, column=3, sticky="ew", pady=4)
 
         tk.Label(form, text="Received", bg=THEME["bg_card"], fg=THEME["text_secondary"],
                  font=font(9, "bold")).grid(row=2, column=0, sticky="w", pady=4, padx=(0, 8))
-        RoundedEntry(form, textvariable=self.tendered, width=110, height=34, radius=9,
+        RoundedEntry(form, textvariable=self.tendered, width=105, height=34, radius=9,
                      justify="right", bg_parent=THEME["bg_card"]).grid(row=2, column=1, sticky="ew", pady=4, padx=(0, 12))
 
         tk.Label(form, text="Change", bg=THEME["bg_card"], fg=THEME["text_secondary"],
                  font=font(9, "bold")).grid(row=2, column=2, sticky="w", pady=4, padx=(0, 8))
-        tk.Label(form, textvariable=self.change_var, bg=THEME["bg_card"], fg=THEME["success"],
-                 font=font(12, "bold"), anchor="e").grid(row=2, column=3, sticky="e", pady=4)
+        self.change_pill = PillBadge(form, text=money_cur(0), bg_color=THEME["success_soft"],
+                                     fg_color=THEME["success"], bg_parent=THEME["bg_card"],
+                                     badge_font=font(10, "bold"))
+        self.change_pill.grid(row=2, column=3, sticky="e", pady=4)
 
-        RoundedButton(right, text="PAY & PRINT RECEIPT", variant="success", radius=12,
-                      height=44, btn_font=font(11, "bold"), command=self.pay,
-                      bg_parent=THEME["bg_card"]).pack(fill="x", pady=(10, 0))
+        # Rounded dark total banner
+        banner = RoundedCard(right, bg_parent=THEME["bg_card"], card_bg=THEME["bg_sidebar"],
+                             border_color="#1E293B", radius=14, shadow=False, padding=11, auto_height=True)
+        banner.pack(side="bottom", fill="x", pady=(0, 8))
+        bbody = banner.body
+        self.subtotal_var = tk.StringVar()
+        self.total_var = tk.StringVar()
+
+        top_b = tk.Frame(bbody, bg=THEME["bg_sidebar"])
+        top_b.pack(fill="x")
+        tk.Label(top_b, text="Subtotal", bg=THEME["bg_sidebar"], fg="#94A3B8", font=font(9)).pack(side="left")
+        tk.Label(top_b, textvariable=self.subtotal_var, bg=THEME["bg_sidebar"],
+                 fg="#E2E8F0", font=font(10, "bold")).pack(side="right")
+
+        mid_b = tk.Frame(bbody, bg=THEME["bg_sidebar"])
+        mid_b.pack(fill="x", pady=(3, 0))
+        tk.Label(mid_b, text="TOTAL DUE", bg=THEME["bg_sidebar"], fg="#FFFFFF",
+                 font=font(12, "bold")).pack(side="left")
+        tk.Label(mid_b, textvariable=self.total_var, bg=THEME["bg_sidebar"],
+                 fg="#60A5FA", font=font(19, "bold")).pack(side="right")
+
+        bar = tk.Frame(right, bg=THEME["bg_card"])
+        bar.pack(side="bottom", fill="x", pady=(8, 6))
+        for text, cmd, var, w in [
+            ("+", lambda: self.change_qty(1), "subtle", 40),
+            ("-", lambda: self.change_qty(-1), "subtle", 40),
+            ("Set Qty", self.set_qty, "subtle", 74),
+            ("Remove", self.remove_item, "subtle", 74),
+            ("Clear Cart", self.clear_cart, "danger", 88),
+        ]:
+            side = "right" if text == "Clear Cart" else "left"
+            RoundedButton(bar, text=text, variant=var, radius=9, height=32, width=w,
+                          command=cmd, bg_parent=THEME["bg_card"]).pack(side=side, padx=2)
+
+        frame, self.ctree = make_tree(right, [("code", "Code", 70, "w"), ("name", "Item", 170, "w"),
+                                              ("qty", "Qty", 45, "e"), ("price", "Price", 75, "e"),
+                                              ("total", "Total", 85, "e")], height=5)
+        frame.pack(fill="both", expand=True)
 
         self.discount.trace_add("write", lambda *_: self.update_totals())
         self.tendered.trace_add("write", lambda *_: self.update_totals())
@@ -1265,13 +1266,17 @@ class POSTab(tk.Frame):
 
     def update_totals(self):
         subtotal, _, net = self.totals()
+        units = sum(e["qty"] for e in self.cart.values())
+        self.cart_badge.set(f"{len(self.cart)} item(s) • {units} qty",
+                            THEME["primary_soft"], THEME["primary"])
         self.subtotal_var.set(money_cur(subtotal))
         self.total_var.set(money_cur(net))
         try:
             received = float(self.tendered.get()) if self.tendered.get().strip() else None
         except ValueError:
             received = None
-        self.change_var.set(money_cur(max(received - net, 0)) if received is not None else money_cur(0))
+        chg = max(received - net, 0) if received is not None else 0.0
+        self.change_pill.set(money_cur(chg), THEME["success_soft"], THEME["success"])
 
     @safe
     def pay(self):
@@ -1387,7 +1392,8 @@ class PurchasesTab(tk.Frame):
         row1.pack(fill="x", pady=3)
         tk.Label(row1, text="Supplier", bg=THEME["bg_card"], fg=THEME["text_secondary"],
                  font=font(9, "bold")).pack(side="left")
-        self.supplier_box = ttk.Combobox(row1, textvariable=self.supplier, state="readonly", width=32)
+        self.supplier_box = RoundedSelect(row1, textvariable=self.supplier, values=[],
+                                          width=235, height=34, radius=9, bg_parent=THEME["bg_card"])
         self.supplier_box.pack(side="left", padx=(6, 18))
         tk.Label(row1, text="Supplier invoice no.", bg=THEME["bg_card"],
                  fg=THEME["text_secondary"], font=font(9, "bold")).pack(side="left")
@@ -1415,7 +1421,7 @@ class PurchasesTab(tk.Frame):
 
         frame, self.ltree = make_tree(top, [("code", "Code", 90, "w"), ("name", "Product", 260, "w"),
                                             ("qty", "Qty", 60, "e"), ("cost", "Unit cost", 90, "e"),
-                                            ("total", "Total", 100, "e")], height=4)
+                                            ("total", "Total", 100, "e")], height=3)
         frame.pack(fill="x", pady=6)
 
         row3 = tk.Frame(top, bg=THEME["bg_card"])
@@ -1782,8 +1788,8 @@ class ReportsTab(tk.Frame):
         bar.pack(fill="x", pady=(0, 12))
         tk.Label(bar, text="Report", bg=THEME["bg_card"], fg=THEME["text_secondary"],
                  font=font(9, "bold")).pack(side="left")
-        ttk.Combobox(bar, textvariable=self.which, values=list(self.reports), state="readonly",
-                     width=23).pack(side="left", padx=(6, 14))
+        RoundedSelect(bar, textvariable=self.which, values=list(self.reports),
+                      width=205, height=34, radius=9, bg_parent=THEME["bg_card"]).pack(side="left", padx=(6, 14))
         tk.Label(bar, text="From", bg=THEME["bg_card"], fg=THEME["text_secondary"],
                  font=font(9, "bold")).pack(side="left")
         RoundedEntry(bar, textvariable=self.d_from, width=105, height=34, radius=9,
@@ -1963,7 +1969,7 @@ class SidebarNavItem(tk.Canvas):
     """Smooth rounded pill navigation item for the sidebar."""
 
     def __init__(self, parent, icon, label, on_click):
-        super().__init__(parent, height=38, bg=THEME["bg_sidebar"],
+        super().__init__(parent, height=33, bg=THEME["bg_sidebar"],
                          highlightthickness=0, bd=0, cursor="hand2")
         self.icon = icon
         self.label = label
@@ -1986,21 +1992,21 @@ class SidebarNavItem(tk.Canvas):
     def _draw(self):
         self.delete("all")
         w = max(80, self.winfo_width())
-        h = 38
+        h = 33
         if self.active:
-            draw_rounded_rect(self, 2, 2, w - 2, h - 2, r=11, fill=THEME["bg_sidebar_active"], outline="")
+            draw_rounded_rect(self, 2, 1, w - 2, h - 1, r=10, fill=THEME["bg_sidebar_active"], outline="")
             fg = "#FFFFFF"
             ico_fg = "#FFFFFF"
         elif self.hover:
-            draw_rounded_rect(self, 2, 2, w - 2, h - 2, r=11, fill=THEME["bg_sidebar_hover"], outline="")
+            draw_rounded_rect(self, 2, 1, w - 2, h - 1, r=10, fill=THEME["bg_sidebar_hover"], outline="")
             fg = "#F8FAFC"
             ico_fg = "#60A5FA"
         else:
             fg = "#CBD5E1"
             ico_fg = "#64748B"
 
-        self.create_text(22, h / 2, text=self.icon, fill=ico_fg, font=font(11, "bold"))
-        self.create_text(44, h / 2, text=self.label, anchor="w", fill=fg, font=font(10, "bold"))
+        self.create_text(20, h / 2, text=self.icon, fill=ico_fg, font=font(10, "bold"))
+        self.create_text(42, h / 2, text=self.label, anchor="w", fill=fg, font=font(9, "bold"))
 
 
 TAB_BUILDERS = {
@@ -2031,10 +2037,16 @@ class App(tk.Tk):
         self.login_frame = None
 
         self.title(APP_TITLE)
-        self.geometry("1340x830")
-        self.minsize(1080, 680)
+        sw, sh = self.winfo_screenwidth(), self.winfo_screenheight()
+        win_w = min(1340, max(980, sw - 60))
+        win_h = min(820, max(600, sh - 70))
+        pos_x = max(0, (sw - win_w) // 2)
+        pos_y = max(0, (sh - win_h) // 2 - 15)
+        self.geometry(f"{win_w}x{win_h}+{pos_x}+{pos_y}")
+        self.minsize(980, 580)
         self.configure(bg=THEME["bg_app"])
         setup_styles(self)
+        install_touch_and_wheel_scroll(self)
 
         self.container = tk.Frame(self, bg=THEME["bg_app"])
         self.container.pack(fill="both", expand=True)
@@ -2075,7 +2087,7 @@ class App(tk.Tk):
         sidebar.pack(side="left", fill="y")
         sidebar.pack_propagate(False)
 
-        brand = tk.Frame(sidebar, bg=THEME["bg_sidebar"], padx=16, pady=16)
+        brand = tk.Frame(sidebar, bg=THEME["bg_sidebar"], padx=16, pady=12)
         brand.pack(fill="x")
         logo = tk.Canvas(brand, width=36, height=36, bg=THEME["bg_sidebar"], highlightthickness=0)
         logo.pack(side="left", padx=(0, 10))

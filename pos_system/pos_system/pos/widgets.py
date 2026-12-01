@@ -1,6 +1,7 @@
 """Modern rounded Canvas-based UI primitives using only Python's standard library."""
 import sys
 import tkinter as tk
+from tkinter import ttk
 
 FONT_FAMILY = "Segoe UI" if sys.platform.startswith("win") else "Helvetica"
 MONO_FONT = "Consolas" if sys.platform.startswith("win") else "Courier New"
@@ -622,3 +623,358 @@ class BarChartCanvas(tk.Canvas):
             if x1 <= event.x <= x2 and y1 - 10 <= event.y <= y2 + 20:
                 self.on_click(idx, self.items_data[idx])
                 break
+
+
+class ModernScrollbar(tk.Canvas):
+    """Sleek thin pill scrollbar with no arrow buttons."""
+
+    def __init__(self, parent, command=None, bg_parent=None, width=10):
+        bg_parent = bg_parent or parent.cget("bg")
+        super().__init__(parent, width=width, bg=bg_parent, highlightthickness=0, bd=0)
+        self.command = command
+        self._lo = 0.0
+        self._hi = 1.0
+        self._hover = False
+        self._dragging = False
+        self._drag_offset = 0.0
+
+        self.bind("<Configure>", lambda e: self._draw())
+        self.bind("<Enter>", lambda e: self._set_hover(True))
+        self.bind("<Leave>", lambda e: self._set_hover(False))
+        self.bind("<ButtonPress-1>", self._on_press)
+        self.bind("<B1-Motion>", self._on_drag)
+        self.bind("<ButtonRelease-1>", self._on_release)
+
+    def set(self, first, last):
+        self._lo = max(0.0, min(1.0, float(first)))
+        self._hi = max(0.0, min(1.0, float(last)))
+        self._draw()
+
+    def _set_hover(self, state):
+        self._hover = state
+        self._draw()
+
+    def _thumb_coords(self):
+        h = max(20, self.winfo_height())
+        pad = 3
+        usable = max(10, h - pad * 2)
+        span = self._hi - self._lo
+        thumb_h = max(28, span * usable)
+        max_top = pad + usable - thumb_h
+        frac = self._lo / max(1e-6, 1.0 - span) if span < 0.999 else 0.0
+        y1 = pad + frac * max(0.0, max_top - pad)
+        y2 = y1 + thumb_h
+        return y1, y2, pad, usable, thumb_h
+
+    def _draw(self):
+        self.delete("all")
+        if self._lo <= 0.001 and self._hi >= 0.999:
+            self.configure(cursor="")
+            return
+        self.configure(cursor="hand2")
+        w = max(8, self.winfo_width())
+        h = max(20, self.winfo_height())
+        if self._hover or self._dragging:
+            draw_rounded_rect(self, 1, 2, w - 1, h - 2, r=4, fill="#EEF2F6", outline="")
+        y1, y2, _, _, _ = self._thumb_coords()
+        color = "#64748B" if self._dragging else ("#94A3B8" if self._hover else "#CBD5E1")
+        draw_rounded_rect(self, 2, y1, w - 2, y2, r=3, fill=color, outline="")
+
+    def _on_press(self, event):
+        if self._lo <= 0.001 and self._hi >= 0.999:
+            return
+        y1, y2, pad, usable, thumb_h = self._thumb_coords()
+        if y1 <= event.y <= y2:
+            self._dragging = True
+            self._drag_offset = event.y - y1
+            self._draw()
+        elif self.command:
+            span = self._hi - self._lo
+            avail = max(1.0, usable - thumb_h)
+            target_y = event.y - thumb_h / 2
+            frac = max(0.0, min(1.0, (target_y - pad) / avail))
+            self.command("moveto", frac * (1.0 - span))
+
+    def _on_drag(self, event):
+        if not self._dragging or not self.command:
+            return
+        _, _, pad, usable, thumb_h = self._thumb_coords()
+        span = self._hi - self._lo
+        avail = max(1.0, usable - thumb_h)
+        new_y1 = event.y - self._drag_offset
+        frac = max(0.0, min(1.0, (new_y1 - pad) / avail))
+        self.command("moveto", frac * (1.0 - span))
+
+    def _on_release(self, _event):
+        if self._dragging:
+            self._dragging = False
+            self._draw()
+
+
+class RoundedSelect(tk.Canvas):
+    """Modern rounded dropdown select with smooth floating popup menu."""
+
+    def __init__(self, parent, textvariable=None, values=(), width=170, height=36,
+                 radius=10, bg_parent=None, field_bg="#FFFFFF", on_change=None):
+        bg_parent = bg_parent or parent.cget("bg")
+        self._init_w = width
+        self._init_h = height
+        super().__init__(parent, width=width, height=height, bg=bg_parent,
+                         highlightthickness=0, bd=0, cursor="hand2")
+        self.var = textvariable or tk.StringVar()
+        self._values = list(values)
+        self.radius = radius
+        self.field_bg = field_bg
+        self.on_change = on_change
+        self._hover = False
+        self._popup = None
+
+        self.var.trace_add("write", lambda *_: self._draw())
+        self.bind("<Configure>", lambda e: self._draw())
+        self.bind("<Enter>", lambda e: self._set_hover(True))
+        self.bind("<Leave>", lambda e: self._set_hover(False))
+        self.bind("<Button-1>", lambda e: self._toggle())
+
+    def __setitem__(self, key, value):
+        if key == "values":
+            self.configure_values(value)
+        else:
+            super().__setitem__(key, value)
+
+    def __getitem__(self, key):
+        if key == "values":
+            return self._values
+        return super().__getitem__(key)
+
+    def configure_values(self, values):
+        self._values = list(values)
+        self._draw()
+
+    def _set_hover(self, state):
+        self._hover = state
+        self._draw()
+
+    def _draw(self):
+        self.delete("all")
+        w = self.winfo_width()
+        h = self.winfo_height()
+        if w <= 20:
+            w = self._init_w
+        if h <= 16:
+            h = self._init_h
+        is_open = self._popup is not None and self._popup.winfo_exists()
+        outline = THEME["primary"] if is_open else ("#94A3B8" if self._hover else THEME["border_strong"])
+        bw = 2 if is_open else 1
+        draw_rounded_rect(self, 1, 1, w - 1, h - 1, r=self.radius,
+                          fill=self.field_bg, outline=outline, width=bw)
+
+        txt = self.var.get() or ""
+        max_chars = max(6, int((w - 38) / 7))
+        if len(txt) > max_chars:
+            txt = txt[: max_chars - 1] + "…"
+        self.create_text(12, h / 2, text=txt, anchor="w",
+                         fill=THEME["text"] if txt else THEME["text_muted"], font=font(10))
+        self.create_text(w - 14, h / 2, text="▾", anchor="center",
+                         fill=THEME["primary"] if is_open else THEME["text_muted"], font=font(10, "bold"))
+
+    def _toggle(self):
+        if self._popup is not None and self._popup.winfo_exists():
+            self._close()
+            return
+        if not self._values:
+            return
+        self._open()
+
+    def _close(self):
+        if self._popup is not None and self._popup.winfo_exists():
+            self._popup.destroy()
+        self._popup = None
+        self._draw()
+
+    def _open(self):
+        top = self.winfo_toplevel()
+        popup = tk.Toplevel(top)
+        popup.overrideredirect(True)
+        popup.configure(bg=THEME["border_strong"])
+        self._popup = popup
+        self._draw()
+
+        w = max(self.winfo_width(), self._init_w)
+        row_h = 32
+        vis_rows = min(8, len(self._values))
+        pop_h = vis_rows * row_h + 10
+
+        rx = self.winfo_rootx()
+        ry = self.winfo_rooty() + self.winfo_height() + 4
+        sh = self.winfo_screenheight()
+        if ry + pop_h > sh - 20:
+            ry = max(10, self.winfo_rooty() - pop_h - 4)
+        popup.geometry(f"{w}x{pop_h}+{rx}+{ry}")
+
+        box = tk.Frame(popup, bg="#FFFFFF", bd=0)
+        box.pack(fill="both", expand=True, padx=1, pady=1)
+
+        cv = tk.Canvas(box, bg="#FFFFFF", highlightthickness=0, bd=0, yscrollincrement=2)
+        cv._scrollable_canvas = True
+        sb = ModernScrollbar(box, command=cv.yview, bg_parent="#FFFFFF", width=9)
+        cv.configure(yscrollcommand=sb.set)
+        sb.pack(side="right", fill="y", padx=(0, 2), pady=4)
+        cv.pack(side="left", fill="both", expand=True, padx=(4, 0), pady=4)
+
+        list_fr = tk.Frame(cv, bg="#FFFFFF")
+        win_id = cv.create_window((0, 0), window=list_fr, anchor="nw")
+        list_fr.bind("<Configure>", lambda e: cv.configure(scrollregion=cv.bbox("all")))
+        cv.bind("<Configure>", lambda e: cv.itemconfigure(win_id, width=e.width))
+
+        current = self.var.get()
+        for val in self._values:
+            selected = val == current
+            bg_item = THEME["primary_soft"] if selected else "#FFFFFF"
+            fg_item = THEME["primary"] if selected else THEME["text"]
+            lbl = tk.Label(
+                list_fr, text=("✓  " if selected else "    ") + str(val),
+                bg=bg_item, fg=fg_item,
+                font=font(10, "bold" if selected else "normal"),
+                anchor="w", padx=8, pady=6, cursor="hand2",
+            )
+            lbl.pack(fill="x")
+            lbl.bind("<Enter>", lambda e, w=lbl, s=selected: w.configure(
+                bg=THEME["primary_soft"] if s else THEME["bg_subtle"]))
+            lbl.bind("<Leave>", lambda e, w=lbl, s=selected: w.configure(
+                bg=THEME["primary_soft"] if s else "#FFFFFF"))
+            lbl.bind("<Button-1>", lambda e, v=val: self._pick(v))
+
+        popup.bind("<Escape>", lambda e: self._close())
+        popup.bind("<FocusOut>", self._on_focus_out)
+        popup.focus_set()
+
+    def _on_focus_out(self, _event):
+        if self._popup is not None and self._popup.winfo_exists():
+            # Delay slightly so click inside popup registers before close
+            self.after(80, self._check_focus)
+
+    def _check_focus(self):
+        if self._popup is None or not self._popup.winfo_exists():
+            return
+        focused = self.winfo_toplevel().focus_get()
+        if focused is None or (focused != self._popup and str(focused).startswith(str(self._popup)) is False):
+            self._close()
+
+    def _pick(self, value):
+        self.var.set(value)
+        self._close()
+        self.event_generate("<<ComboboxSelected>>")
+        if self.on_change:
+            self.on_change(value)
+
+
+class ScrollablePage(tk.Frame):
+    """Smooth touchpad & touchscreen-scrollable page container with ModernScrollbar."""
+
+    def __init__(self, parent, bg=THEME["bg_app"]):
+        super().__init__(parent, bg=bg)
+        self.canvas = tk.Canvas(self, bg=bg, highlightthickness=0, bd=0, yscrollincrement=2)
+        self.canvas._scrollable_canvas = True
+        self.vbar = ModernScrollbar(self, command=self.canvas.yview, bg_parent=bg, width=10)
+        self.canvas.configure(yscrollcommand=self.vbar.set)
+        self.vbar.pack(side="right", fill="y", padx=(0, 4), pady=6)
+        self.canvas.pack(side="left", fill="both", expand=True)
+
+        self.inner = tk.Frame(self.canvas, bg=bg)
+        self._win_id = self.canvas.create_window((0, 0), window=self.inner, anchor="nw")
+        self.inner.bind("<Configure>", lambda e: self.canvas.configure(scrollregion=self.canvas.bbox("all")))
+        self.canvas.bind("<Configure>", lambda e: self.canvas.itemconfigure(self._win_id, width=e.width))
+
+
+def install_touch_and_wheel_scroll(root):
+    """Enable precision touchpad scrolling and touchscreen drag-to-scroll app-wide."""
+    wheel_acc = {}
+    drag_state = {"target": None, "kind": None, "start_y": 0, "last_y": 0, "active": False}
+
+    def _can_scroll(widget):
+        try:
+            lo, hi = widget.yview()
+            return lo > 0.001 or hi < 0.999
+        except Exception:
+            return False
+
+    def _find_wheel_target(w):
+        cur = w
+        while cur is not None:
+            if isinstance(cur, (ttk.Treeview, tk.Text, tk.Listbox)) and _can_scroll(cur):
+                return cur, "rows"
+            if isinstance(cur, tk.Canvas) and getattr(cur, "_scrollable_canvas", False) and _can_scroll(cur):
+                return cur, "canvas"
+            cur = getattr(cur, "master", None)
+        return None, None
+
+    def _on_mousewheel(event):
+        try:
+            under = root.winfo_containing(event.x_root, event.y_root)
+        except Exception:
+            under = event.widget
+        target, kind = _find_wheel_target(under or event.widget)
+        if target is None:
+            return
+        if kind == "canvas":
+            # Smooth pixel scrolling (yscrollincrement=2): works great on precision touchpads
+            acc = wheel_acc.get(target, 0.0) + (-event.delta * 0.45)
+            steps = int(acc)
+            wheel_acc[target] = acc - steps
+            if steps != 0:
+                target.yview_scroll(steps, "units")
+        else:
+            acc = wheel_acc.get(target, 0.0) + (-event.delta / 40.0)
+            steps = int(acc)
+            wheel_acc[target] = acc - steps
+            if steps != 0:
+                target.yview_scroll(steps, "units")
+
+    def _find_touch_target(w):
+        # Never hijack drag from interactive inputs/buttons/scrollbars
+        if isinstance(w, (tk.Entry, ttk.Entry, ttk.Combobox, ttk.Checkbutton,
+                          RoundedButton, RoundedEntry, RoundedSelect, ModernScrollbar)):
+            return None, None
+        cur = w
+        while cur is not None:
+            if isinstance(cur, (RoundedButton, RoundedEntry, RoundedSelect, ModernScrollbar)):
+                return None, None
+            if isinstance(cur, ttk.Treeview) and _can_scroll(cur):
+                return cur, "rows"
+            if isinstance(cur, tk.Canvas) and getattr(cur, "_scrollable_canvas", False) and _can_scroll(cur):
+                return cur, "canvas"
+            cur = getattr(cur, "master", None)
+        return None, None
+
+    def _on_press(event):
+        target, kind = _find_touch_target(event.widget)
+        drag_state.update(target=target, kind=kind, start_y=event.y_root, last_y=event.y_root, active=False)
+
+    def _on_motion(event):
+        target = drag_state["target"]
+        if target is None or not target.winfo_exists():
+            return
+        if not drag_state["active"]:
+            if abs(event.y_root - drag_state["start_y"]) < 10:
+                return
+            drag_state["active"] = True
+            drag_state["last_y"] = event.y_root
+            return
+        dy = drag_state["last_y"] - event.y_root
+        drag_state["last_y"] = event.y_root
+        if drag_state["kind"] == "canvas":
+            steps = int(round(dy / 2.0))
+            if steps != 0:
+                target.yview_scroll(steps, "units")
+        else:
+            steps = int(dy / 18.0)
+            if steps != 0:
+                target.yview_scroll(steps, "units")
+
+    def _on_release(_event):
+        drag_state.update(target=None, kind=None, active=False)
+
+    root.bind_all("<MouseWheel>", _on_mousewheel, add="+")
+    root.bind_all("<ButtonPress-1>", _on_press, add="+")
+    root.bind_all("<B1-Motion>", _on_motion, add="+")
+    root.bind_all("<ButtonRelease-1>", _on_release, add="+")
