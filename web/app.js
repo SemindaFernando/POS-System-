@@ -100,16 +100,19 @@ document.querySelectorAll(".tab").forEach((button) => {
 
 async function loadProducts(query = "") {
   try {
-    products = (await api(`/api/products?q=${encodeURIComponent(query)}`)).products;
+    const [filtered, lowStock] = await Promise.all([
+      api(`/api/products?q=${encodeURIComponent(query)}`),
+      api("/api/products/low-stock")
+    ]);
+    products = filtered.products;
     renderInventory();
-    renderLowStock();
+    renderLowStock(lowStock.products);
   } catch (error) {
     if (error.message !== "Please sign in.") message(error.message);
   }
 }
 
-function renderLowStock() {
-  const low = products.filter((product) => product.stock <= product.low_stock);
+function renderLowStock(low) {
   if (low.length) message(`Low stock: ${low.map((product) => `${product.name} (${product.stock})`).join(", ")}`, false);
   else if ($("#alert").classList.contains("success")) message("");
 }
@@ -145,9 +148,9 @@ $("#product-search").addEventListener("input", (event) => {
   if (!query) { $("#search-results").innerHTML = ""; return; }
   debounce = setTimeout(async () => {
     const found = (await api(`/api/products?q=${encodeURIComponent(query)}`)).products;
-    const exact = found.find((item) => item.barcode === query || item.part_number.toLowerCase() === query.toLowerCase());
-    if (exact && $("#product-search") === document.activeElement) addToCart(exact);
-    else productResults(found, $("#search-results"), addToCart);
+    if ($("#product-search").value.trim() === query) {
+      productResults(found, $("#search-results"), addToCart);
+    }
   }, 140);
 });
 
@@ -203,8 +206,9 @@ function renderCart() {
 
 $("#checkout-form").addEventListener("submit", async (event) => {
   event.preventDefault();
+  const formElement = event.currentTarget;
   if (!cart.length) return message("Add at least one part to the sale.");
-  const form = new FormData(event.currentTarget);
+  const form = new FormData(formElement);
   const amount = form.get("amount_paid");
   try {
     const sale = await api("/api/sales", {
@@ -218,7 +222,7 @@ $("#checkout-form").addEventListener("submit", async (event) => {
     });
     showReceipt(sale);
     cart = [];
-    event.currentTarget.reset();
+    formElement.reset();
     renderCart();
     await loadProducts($("#inventory-search").value);
     await loadCredits();
@@ -244,12 +248,13 @@ $("#new-product").addEventListener("click", () => { $("#product-form").hidden = 
 $("#cancel-product").addEventListener("click", () => { $("#product-form").hidden = true; });
 $("#product-form").addEventListener("submit", async (event) => {
   event.preventDefault();
-  const values = Object.fromEntries(new FormData(event.currentTarget));
+  const form = event.currentTarget;
+  const values = Object.fromEntries(new FormData(form));
   for (const key of ["price", "cost", "stock", "low_stock"]) values[key] = Number(values[key]);
   try {
     await api("/api/products", { method: "POST", body: JSON.stringify(values) });
-    event.currentTarget.reset();
-    $("#product-form").hidden = true;
+    form.reset();
+    form.hidden = true;
     await loadProducts($("#inventory-search").value);
     message("Part saved.", false);
   } catch (error) { message(error.message); }
@@ -289,7 +294,8 @@ function renderGRN() {
 
 $("#grn-form").addEventListener("submit", async (event) => {
   event.preventDefault();
-  const form = new FormData(event.currentTarget);
+  const formElement = event.currentTarget;
+  const form = new FormData(formElement);
   try {
     const data = await api("/api/grns", {
       method: "POST",
@@ -299,11 +305,22 @@ $("#grn-form").addEventListener("submit", async (event) => {
         items: grnCart.map((line) => ({ product_id: line.id, quantity: line.quantity, unit_cost: Number(line.unit_cost) }))
       })
     });
-    event.currentTarget.reset();
+    formElement.reset();
     grnCart = [];
     renderGRN();
     await loadProducts($("#inventory-search").value);
     message(`Goods received. GRN ${data.reference} · ${money(data.total)}.`, false);
+  } catch (error) { message(error.message); }
+});
+
+$("#user-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const values = Object.fromEntries(new FormData(form));
+  try {
+    await api("/api/users", { method: "POST", body: JSON.stringify(values) });
+    form.reset();
+    message("Staff account created.", false);
   } catch (error) { message(error.message); }
 });
 

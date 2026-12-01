@@ -139,6 +139,21 @@ class POSDatabase:
                 (username, self._password(password, salt), salt),
             )
 
+    def create_user(self, username, password, role):
+        username = str(username or "").strip()
+        if not username or len(username) > 80:
+            raise ValueError("Enter a username of up to 80 characters.")
+        if len(password or "") < 10:
+            raise ValueError("The password must contain at least 10 characters.")
+        if role not in ("owner", "cashier"):
+            raise ValueError("Role must be owner or cashier.")
+        salt = secrets.token_bytes(16)
+        with self._lock, self.connect() as db:
+            db.execute(
+                "INSERT INTO users(username,password_hash,salt,role) VALUES(?,?,?,?)",
+                (username, self._password(password, salt), salt, role),
+            )
+
     def authenticate(self, username, password):
         with self.connect() as db:
             user = db.execute(
@@ -161,6 +176,18 @@ class POSDatabase:
             raise ValueError(f"{label} must be a positive whole number.") from None
         if number <= 0 or str(number) != str(value).strip():
             raise ValueError(f"{label} must be a positive whole number.")
+        return number
+
+    @staticmethod
+    def _nonnegative_int(value, label):
+        if isinstance(value, bool):
+            raise ValueError(f"{label} must be a non-negative whole number.")
+        try:
+            number = int(value)
+        except (TypeError, ValueError):
+            raise ValueError(f"{label} must be a non-negative whole number.") from None
+        if number < 0 or str(number) != str(value).strip():
+            raise ValueError(f"{label} must be a non-negative whole number.")
         return number
 
     @staticmethod
@@ -190,6 +217,16 @@ class POSDatabase:
             ).fetchall()
         return [dict(row) for row in rows]
 
+    def low_stock_products(self):
+        with self.connect() as db:
+            rows = db.execute(
+                """
+                SELECT id,part_number,model,name,barcode,price,cost,stock,low_stock
+                FROM products WHERE stock<=low_stock ORDER BY stock,name COLLATE NOCASE
+                """
+            ).fetchall()
+        return [dict(row) for row in rows]
+
     def save_product(self, values):
         part = str(values.get("part_number", "")).strip()
         name = str(values.get("name", "")).strip()
@@ -199,10 +236,8 @@ class POSDatabase:
             raise ValueError("Part number and product name are required.")
         price = self._money(values.get("price"), "Selling price")
         cost = self._money(values.get("cost", 0), "Unit cost")
-        stock = int(values.get("stock", 0))
-        low_stock = int(values.get("low_stock", 5))
-        if stock < 0 or low_stock < 0:
-            raise ValueError("Stock and low-stock threshold cannot be negative.")
+        stock = self._nonnegative_int(values.get("stock", 0), "Stock")
+        low_stock = self._nonnegative_int(values.get("low_stock", 5), "Low-stock threshold")
         with self._lock, self.connect() as db:
             db.execute(
                 """
@@ -500,6 +535,10 @@ class POSHandler(BaseHTTPRequestHandler):
             if parsed.path == "/api/products":
                 query = parse_qs(parsed.query).get("q", [""])[0]
                 return self._send_json(HTTPStatus.OK, {"products": self.db.products(query)})
+            if parsed.path == "/api/products/low-stock":
+                return self._send_json(
+                    HTTPStatus.OK, {"products": self.db.low_stock_products()}
+                )
             if parsed.path == "/api/credits":
                 return self._send_json(HTTPStatus.OK, {"customers": self.db.customers_with_credit()})
             self.send_error(HTTPStatus.NOT_FOUND)
@@ -532,6 +571,13 @@ class POSHandler(BaseHTTPRequestHandler):
                 if self._require_user(owner=True) is None:
                     return
                 self.db.save_product(body)
+                return self._send_json(HTTPStatus.CREATED, {"ok": True})
+            if path == "/api/users":
+                if self._require_user(owner=True) is None:
+                    return
+                self.db.create_user(
+                    body.get("username"), body.get("password"), body.get("role")
+                )
                 return self._send_json(HTTPStatus.CREATED, {"ok": True})
             if path == "/api/sales":
                 if self._require_user() is None:
