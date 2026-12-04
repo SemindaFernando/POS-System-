@@ -832,3 +832,16 @@ class POSService:
             "payment_methods": payment_methods,
             "recent_sales": recent_sales,
         }
+
+    # --------------------------------------------------------------- settings
+    def get_setting(self, key, default=None):
+        row = self.db.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+        return row[0] if row is not None else default
+
+    def set_setting(self, key, value):
+        with self._tx():
+            self.db.execute(
+                "INSERT INTO settings(key, value) VALUES (?, ?)"
+                " ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                (key, str(value)),
+            )

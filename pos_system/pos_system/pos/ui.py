@@ -19,14 +19,16 @@ from .widgets import (
     RoundedCard,
     RoundedEntry,
     RoundedSelect,
+    RoundedTable,
     ScrollablePage,
     draw_rounded_rect,
     font,
     install_touch_and_wheel_scroll,
     money,
+    set_theme_mode,
 )
 
-APP_TITLE = "Simple POS"
+APP_TITLE = "Bike Spare Parts POS"
 
 # Which views each role can see. Unknown (custom) roles get the Cashier set.
 ALL_TABS = [
@@ -78,11 +80,11 @@ def setup_styles(root):
         pass
 
     style.configure(".", font=font(10), background=THEME["bg_app"], foreground=THEME["text"])
-    style.configure("TCombobox", fieldbackground="#FFFFFF", background="#FFFFFF",
+    style.configure("TCombobox", fieldbackground=THEME["input_bg"], background=THEME["input_bg"],
                     foreground=THEME["text"], bordercolor=THEME["border_strong"],
                     arrowsize=14, padding=(8, 6))
-    style.map("TCombobox", fieldbackground=[("readonly", "#FFFFFF")],
-              selectbackground=[("readonly", "#FFFFFF")],
+    style.map("TCombobox", fieldbackground=[("readonly", THEME["input_bg"])],
+              selectbackground=[("readonly", THEME["input_bg"])],
               selectforeground=[("readonly", THEME["text"])])
 
     style.configure("TCheckbutton", background=THEME["bg_card"], foreground=THEME["text"], font=font(9))
@@ -90,48 +92,85 @@ def setup_styles(root):
 
     style.layout("Treeview", [("Treeview.treearea", {"sticky": "nswe"})])
     style.configure("Treeview",
-                    background="#FFFFFF",
-                    fieldbackground="#FFFFFF",
+                    background=THEME["bg_card"],
+                    fieldbackground=THEME["bg_card"],
                     foreground=THEME["text"],
-                    rowheight=34,
+                    rowheight=36,
                     borderwidth=0,
                     relief="flat",
                     font=font(10))
     style.configure("Treeview.Heading",
-                    background=THEME["bg_subtle"],
-                    foreground=THEME["text_secondary"],
+                    background=THEME["bg_table_head"],
+                    foreground=THEME["text"],
                     font=font(9, "bold"),
-                    padding=(10, 9),
+                    padding=(10, 10),
                     relief="flat",
                     borderwidth=0)
-    style.map("Treeview.Heading", background=[("active", "#E2E8F0")])
+    style.map("Treeview.Heading", background=[("active", THEME["border"])])
     style.map("Treeview",
               background=[("selected", THEME["primary_soft"])],
               foreground=[("selected", THEME["text"])])
 
 
 def make_tree(parent, columns, height=12):
-    """Borderless flat Treeview with ModernScrollbar inside RoundedCard."""
-    frame = tk.Frame(parent, bg=THEME["bg_card"], bd=0)
-    tree = ttk.Treeview(frame, columns=[c[0] for c in columns], show="headings",
+    """Modern rounded bordered Treeview with zebra rows, hover highlight, and ModernScrollbar."""
+    frame = RoundedTable(
+        parent,
+        bg_parent=THEME["bg_card"],
+        radius=12,
+        border_color=THEME["border"],
+        fill_color=THEME["bg_card"],
+        init_height=46 + height * 36 + 14,
+    )
+    tree = ttk.Treeview(frame.inner, columns=[c[0] for c in columns], show="headings",
                         height=height, selectmode="browse")
     for key, heading, width, anchor in columns:
         tree.heading(key, text=heading, anchor=anchor)
-        tree.column(key, width=width, anchor=anchor)
-    scroll = ModernScrollbar(frame, command=tree.yview, bg_parent=THEME["bg_card"], width=10)
+        tree.column(key, width=width, minwidth=max(45, width // 2), anchor=anchor, stretch=True)
+    scroll = ModernScrollbar(frame.inner, command=tree.yview, bg_parent=THEME["bg_card"], width=10)
     tree.configure(yscrollcommand=scroll.set)
     tree.pack(side="left", fill="both", expand=True)
     scroll.pack(side="right", fill="y", padx=(4, 0))
-    tree.tag_configure("odd", background="#FFFFFF")
-    tree.tag_configure("even", background="#F8FAFC")
+
+    tree.tag_configure("odd", background=THEME["bg_card"])
+    tree.tag_configure("even", background=THEME["bg_subtle"])
+    tree.tag_configure("ok", foreground=THEME["success"], background=THEME["success_soft"])
+    tree.tag_configure("warn", foreground=THEME["warning_text"], background=THEME["warning_soft"])
     tree.tag_configure("low", foreground=THEME["danger"], background=THEME["danger_soft"])
-    tree.tag_configure("out", foreground=THEME["text_muted"], background="#F8FAFC")
-    tree.tag_configure("ok", foreground=THEME["success"])
-    tree.tag_configure("warn", foreground=THEME["warning"])
+    tree.tag_configure("out", foreground=THEME["text_secondary"], background=THEME["bg_subtle"])
+    tree.tag_configure("hover", background=THEME["navy_soft"])
+
+    tree._hover_iid = None
+    tree._saved_tags = None
+
+    def _restore_hover():
+        prev = tree._hover_iid
+        if prev and tree.exists(prev) and tree._saved_tags is not None:
+            tree.item(prev, tags=tree._saved_tags)
+        tree._hover_iid = None
+        tree._saved_tags = None
+
+    def _on_motion(event):
+        iid = tree.identify_row(event.y)
+        if iid == tree._hover_iid:
+            return
+        _restore_hover()
+        if iid and tree.exists(iid):
+            base = tuple(t for t in tree.item(iid, "tags") if t != "hover")
+            tree._hover_iid = iid
+            tree._saved_tags = base
+            if "low" not in base:
+                tree.item(iid, tags=base + ("hover",))
+
+    tree.bind("<Motion>", _on_motion, add="+")
+    tree.bind("<Leave>", lambda _e: _restore_hover(), add="+")
     return frame, tree
 
 
 def clear_tree(tree):
+    if hasattr(tree, "_hover_iid"):
+        tree._hover_iid = None
+        tree._saved_tags = None
     for item in tree.get_children():
         tree.delete(item)
 
@@ -415,7 +454,7 @@ class DashboardTab(tk.Frame):
         self.kpi_widgets = {}
         specs = [
             ("net", "NET SALES (AFTER REFUNDS)", THEME["primary"], THEME["primary_soft"], "Rs", 0),
-            ("invoices", "INVOICES & AVG BILL", THEME["violet"], THEME["violet_soft"], "№", 1),
+            ("invoices", "INVOICES & AVG BILL", THEME["navy"], THEME["navy_soft"], "№", 1),
             ("profit", "EST. GROSS PROFIT", THEME["success"], THEME["success_soft"], "↗", 2),
             ("stock", "INVENTORY HEALTH", THEME["warning"], THEME["warning_soft"], "◩", 3),
         ]
@@ -481,7 +520,7 @@ class DashboardTab(tk.Frame):
         self.daily_peak_pill.pack(anchor="e")
         self.daily_chart = BarChartCanvas(
             d_card.body, height=235, bar_color=THEME["chart_daily"],
-            highlight_color=THEME["success_hover"])
+            highlight_color=THEME["primary"], hover_color=THEME["chart_daily_hover"])
         self.daily_chart.pack(fill="both", expand=True)
 
         # ---- Bottom Insights Row (Top Products + Payment Donut)
@@ -585,7 +624,7 @@ class DashboardTab(tk.Frame):
         # KPI 2
         v2, b2, s2, _ = self.kpi_widgets["invoices"]
         v2.configure(text=f"{k['invoice_count']:,}")
-        b2.set(f"Avg bill: {money_cur(k['avg_bill'])}", THEME["violet_soft"], THEME["violet"])
+        b2.set(f"Avg bill: {money_cur(k['avg_bill'])}", THEME["navy_soft"], THEME["navy"])
         s2.configure(text=f"Prev month: {k['prev_invoice_count']} invoice(s)")
 
         # KPI 3
@@ -605,7 +644,7 @@ class DashboardTab(tk.Frame):
         if out > 0:
             b4.set(f"{out} out of stock", THEME["danger_soft"], THEME["danger"])
         elif low > 0:
-            b4.set("Reorder recommended", THEME["warning_soft"], THEME["warning"])
+            b4.set("Reorder recommended", THEME["warning_soft"], THEME["warning_text"])
         else:
             b4.set("All above reorder level", THEME["success_soft"], THEME["success"])
         s4.configure(text=f"{k['total_products']} total product(s)")
@@ -694,7 +733,7 @@ class DashboardTab(tk.Frame):
     def _draw_progress(cv, frac, color):
         cv.delete("all")
         w = max(20, cv.winfo_width())
-        draw_rounded_rect(cv, 0, 0, w, 8, r=4, fill="#E2E8F0", outline="")
+        draw_rounded_rect(cv, 0, 0, w, 8, r=4, fill=THEME["border"], outline="")
         draw_rounded_rect(cv, 0, 0, max(10, w * frac), 8, r=4, fill=color, outline="")
 
     def _render_payment_donut(self, methods):
@@ -1064,7 +1103,7 @@ class POSTab(tk.Frame):
         right = right_card.body
 
         # Pack bottom checkout controls FIRST so PAY button is never clipped on smaller screens
-        RoundedButton(right, text="PAY & PRINT RECEIPT", variant="success", radius=12,
+        RoundedButton(right, text="PAY & PRINT RECEIPT", variant="primary", radius=12,
                       height=44, btn_font=font(11, "bold"), command=self.pay,
                       bg_parent=THEME["bg_card"]).pack(side="bottom", fill="x", pady=(10, 0))
 
@@ -1107,7 +1146,7 @@ class POSTab(tk.Frame):
 
         # Rounded dark total banner
         banner = RoundedCard(right, bg_parent=THEME["bg_card"], card_bg=THEME["bg_sidebar"],
-                             border_color="#1E293B", radius=14, shadow=False, padding=11, auto_height=True)
+                             border_color=THEME["navy_border"], radius=14, shadow=False, padding=11, auto_height=True)
         banner.pack(side="bottom", fill="x", pady=(0, 8))
         bbody = banner.body
         self.subtotal_var = tk.StringVar()
@@ -1115,16 +1154,16 @@ class POSTab(tk.Frame):
 
         top_b = tk.Frame(bbody, bg=THEME["bg_sidebar"])
         top_b.pack(fill="x")
-        tk.Label(top_b, text="Subtotal", bg=THEME["bg_sidebar"], fg="#94A3B8", font=font(9)).pack(side="left")
+        tk.Label(top_b, text="Subtotal", bg=THEME["bg_sidebar"], fg="#B8C4D6", font=font(9)).pack(side="left")
         tk.Label(top_b, textvariable=self.subtotal_var, bg=THEME["bg_sidebar"],
-                 fg="#E2E8F0", font=font(10, "bold")).pack(side="right")
+                 fg="#FFFFFF", font=font(10, "bold")).pack(side="right")
 
         mid_b = tk.Frame(bbody, bg=THEME["bg_sidebar"])
         mid_b.pack(fill="x", pady=(3, 0))
         tk.Label(mid_b, text="TOTAL DUE", bg=THEME["bg_sidebar"], fg="#FFFFFF",
                  font=font(12, "bold")).pack(side="left")
         tk.Label(mid_b, textvariable=self.total_var, bg=THEME["bg_sidebar"],
-                 fg="#60A5FA", font=font(19, "bold")).pack(side="right")
+                 fg=THEME["primary"], font=font(19, "bold")).pack(side="right")
 
         bar = tk.Frame(right, bg=THEME["bg_card"])
         bar.pack(side="bottom", fill="x", pady=(8, 6))
@@ -1431,7 +1470,7 @@ class PurchasesTab(tk.Frame):
         self.total = tk.StringVar(value=f"Total: {money_cur(0)}")
         tk.Label(row3, textvariable=self.total, bg=THEME["bg_card"], fg=THEME["text"],
                  font=font(11, "bold")).pack(side="left", padx=18)
-        RoundedButton(row3, text="Save & RECEIVE Stock", variant="success", radius=10, height=36,
+        RoundedButton(row3, text="Save & RECEIVE Stock", variant="primary", radius=10, height=36,
                       command=lambda: self.save("RECEIVED"), bg_parent=THEME["bg_card"]).pack(side="right", padx=(6, 0))
         RoundedButton(row3, text="Save as PENDING", variant="secondary", radius=10, height=36,
                       command=lambda: self.save("PENDING"), bg_parent=THEME["bg_card"]).pack(side="right")
@@ -1818,9 +1857,15 @@ class ReportsTab(tk.Frame):
         self.cols, self.rows = cols, rows
         clear_tree(self.tree)
         self.tree["columns"] = cols
+        numeric_cols = {
+            "Invoices", "Subtotal", "Discount", "Net sales", "Refunds",
+            "Net after refunds", "Qty sold", "Sales value", "Payments",
+            "Amount", "In stock", "Reorder level", "Qty",
+        }
         for c in cols:
-            self.tree.heading(c, text=c)
-            self.tree.column(c, width=130, anchor="w")
+            anc = "e" if c in numeric_cols else "w"
+            self.tree.heading(c, text=c, anchor=anc)
+            self.tree.column(c, width=130, minwidth=65, anchor=anc, stretch=True)
         for idx, r in enumerate(rows):
             self.tree.insert("", "end", tags=("even" if idx % 2 else "odd",), values=r)
         self.summary.set(summary)
@@ -1845,7 +1890,7 @@ class ReportsTab(tk.Frame):
 class LoginFrame(tk.Frame):
     """Split-screen modern sign-in page with vector brand hero and floating rounded auth card."""
 
-    def __init__(self, parent, on_login):
+    def __init__(self, parent, on_login, on_toggle_theme=None):
         super().__init__(parent, bg=THEME["bg_app"])
         self.on_login = on_login
 
@@ -1861,6 +1906,13 @@ class LoginFrame(tk.Frame):
         # ---- Right Auth Panel
         right = tk.Frame(self, bg=THEME["bg_app"])
         right.grid(row=0, column=1, sticky="nsew")
+
+        if on_toggle_theme is not None:
+            mode_lbl = "☀  Light Mode" if THEME["mode"] == "dark" else "☾  Dark Mode"
+            RoundedButton(
+                right, text=mode_lbl, variant="secondary", radius=10, height=34,
+                command=on_toggle_theme, bg_parent=THEME["bg_app"],
+            ).place(relx=1.0, x=-24, y=20, anchor="ne")
 
         card = RoundedCard(right, bg_parent=THEME["bg_app"], radius=22, shadow=True,
                            padding=30, auto_height=True)
@@ -1915,41 +1967,41 @@ class LoginFrame(tk.Frame):
         w, h = event.width, event.height
         if w < 100 or h < 100:
             return
-        # Soft ambient glowing orbs
-        c.create_oval(-80, -80, 260, 260, fill="#172554", outline="")
-        c.create_oval(w - 220, h - 240, w + 100, h + 80, fill="#1E1B4B", outline="")
-        c.create_oval(w * 0.45, h * 0.25, w * 0.95, h * 0.72, fill="#0F1D3A", outline="")
+        # Clean automotive geometric accents in Navy tones (no excessive colors)
+        c.create_oval(-90, -90, 240, 240, fill=THEME["bg_sidebar_card"], outline="")
+        c.create_oval(w - 220, h - 220, w + 90, h + 90, fill=THEME["bg_sidebar_card"], outline="")
+        c.create_line(0, h - 140, w, h - 210, fill=THEME["navy_border"], width=1)
 
         px = max(36, int(w * 0.12))
-        py = max(56, int(h * 0.22))
+        py = max(56, int(h * 0.21))
 
-        # Vector rounded app emblem
+        # Vector rounded Racing Orange emblem
         draw_rounded_rect(c, px, py, px + 54, py + 54, r=16, fill=THEME["primary"], outline="")
         draw_rounded_rect(c, px + 14, py + 15, px + 40, py + 24, r=4, fill="#FFFFFF", outline="")
-        draw_rounded_rect(c, px + 14, py + 29, px + 26, py + 39, r=4, fill="#93C5FD", outline="")
-        draw_rounded_rect(c, px + 30, py + 29, px + 40, py + 39, r=4, fill="#60A5FA", outline="")
+        draw_rounded_rect(c, px + 14, py + 29, px + 26, py + 39, r=4, fill="#FDE2C8", outline="")
+        draw_rounded_rect(c, px + 30, py + 29, px + 40, py + 39, r=4, fill="#FFFFFF", outline="")
 
-        c.create_text(px, py + 76, text=APP_TITLE, anchor="nw",
-                      fill="#FFFFFF", font=font(26, "bold"))
-        c.create_text(px, py + 122, text="Fast billing, smart inventory,\nand clear monthly analytics.",
-                      anchor="nw", fill="#94A3B8", font=font(12))
+        c.create_text(px, py + 74, text=APP_TITLE, anchor="nw",
+                      fill="#FFFFFF", font=font(24, "bold"))
+        c.create_text(px, py + 118, text="Fast spare-parts billing, stock control,\nand clear monthly sales analytics.",
+                      anchor="nw", fill="#B8C4D6", font=font(11))
 
         # Feature highlight pills
         feats = [
             ("⊞", "Instant barcode & quick cart billing"),
             ("◫", "Monthly sales dashboard & profit insights"),
-            ("⊟", "Full stock ledger & return tracking"),
+            ("⊟", "Full spare-parts inventory & return ledger"),
         ]
-        fy = py + 205
+        fy = py + 198
         for icon, text in feats:
             draw_rounded_rect(c, px, fy, min(w - px, px + 340), fy + 40, r=12,
-                              fill="#131C31", outline="#1E293B", width=1)
-            c.create_text(px + 20, fy + 20, text=icon, fill="#60A5FA", font=font(11, "bold"))
-            c.create_text(px + 42, fy + 20, text=text, anchor="w", fill="#E2E8F0", font=font(9, "bold"))
+                              fill=THEME["bg_sidebar_card"], outline=THEME["navy_border"], width=1)
+            c.create_text(px + 20, fy + 20, text=icon, fill=THEME["primary"], font=font(11, "bold"))
+            c.create_text(px + 42, fy + 20, text=text, anchor="w", fill="#FFFFFF", font=font(9, "bold"))
             fy += 52
 
-        c.create_text(px, h - 34, text=f"{SHOP_NAME}  •  Desktop POS Suite",
-                      anchor="sw", fill="#475569", font=font(9))
+        c.create_text(px, h - 34, text=f"{SHOP_NAME}  •  Automotive POS Suite",
+                      anchor="sw", fill=THEME["text_secondary"], font=font(9))
 
     def _toggle_pw(self):
         self.pw_entry.configure_show("" if self.show_pw.get() else "*")
@@ -1999,11 +2051,11 @@ class SidebarNavItem(tk.Canvas):
             ico_fg = "#FFFFFF"
         elif self.hover:
             draw_rounded_rect(self, 2, 1, w - 2, h - 1, r=10, fill=THEME["bg_sidebar_hover"], outline="")
-            fg = "#F8FAFC"
-            ico_fg = "#60A5FA"
+            fg = "#FFFFFF"
+            ico_fg = THEME["primary"]
         else:
-            fg = "#CBD5E1"
-            ico_fg = "#64748B"
+            fg = "#D4DCE8"
+            ico_fg = "#94A3B8"
 
         self.create_text(20, h / 2, text=self.icon, fill=ico_fg, font=font(10, "bold"))
         self.create_text(42, h / 2, text=self.label, anchor="w", fill=fg, font=font(9, "bold"))
@@ -2037,6 +2089,8 @@ class App(tk.Tk):
         self.login_frame = None
 
         self.title(APP_TITLE)
+        saved_mode = self.svc.get_setting("theme_mode", "light")
+        set_theme_mode(saved_mode)
         sw, sh = self.winfo_screenwidth(), self.winfo_screenheight()
         win_w = min(1340, max(980, sw - 60))
         win_h = min(820, max(600, sh - 70))
@@ -2052,6 +2106,44 @@ class App(tk.Tk):
         self.container.pack(fill="both", expand=True)
         self.show_login()
 
+    def toggle_theme(self):
+        """Switch between Light and Dark modes while preserving active tab & POS cart."""
+        new_mode = "dark" if THEME["mode"] == "light" else "light"
+        set_theme_mode(new_mode)
+        self.svc.set_setting("theme_mode", new_mode)
+        setup_styles(self)
+        self.configure(bg=THEME["bg_app"])
+        self.container.configure(bg=THEME["bg_app"])
+
+        if self.user is None:
+            typed_user = self.login_frame.username.get() if self.login_frame else ""
+            self.show_login()
+            if typed_user and self.login_frame:
+                self.login_frame.username.set(typed_user)
+            return
+
+        prev_tab = self.active_name
+        pos_state = None
+        if "POS" in self.pages:
+            pos = self.pages["POS"]
+            pos_state = {
+                "cart": dict(pos.cart),
+                "customer": pos.customer.get(),
+                "discount": pos.discount.get(),
+                "method": pos.method.get(),
+                "tendered": pos.tendered.get(),
+            }
+        self.show_main(initial_tab=prev_tab)
+        if pos_state and "POS" in self.pages:
+            pos = self.pages["POS"]
+            pos.cart = pos_state["cart"]
+            if pos_state["customer"] in pos.customer_map:
+                pos.customer.set(pos_state["customer"])
+            pos.discount.set(pos_state["discount"])
+            pos.method.set(pos_state["method"])
+            pos.tendered.set(pos_state["tendered"])
+            pos.render_cart()
+
     def _clear(self):
         for child in self.container.winfo_children():
             child.destroy()
@@ -2063,7 +2155,7 @@ class App(tk.Tk):
     def show_login(self):
         self._clear()
         self.user = None
-        self.login_frame = LoginFrame(self.container, self.login)
+        self.login_frame = LoginFrame(self.container, self.login, on_toggle_theme=self.toggle_theme)
         self.login_frame.pack(fill="both", expand=True)
 
     def login(self, username, password):
@@ -2078,7 +2170,7 @@ class App(tk.Tk):
         self.is_manager = self.user["role_name"] in ("Admin", "Manager")
         self.show_main()
 
-    def show_main(self):
+    def show_main(self, initial_tab=None):
         self._clear()
         allowed = ACCESS.get(self.user["role_name"], ACCESS["Cashier"])
 
@@ -2093,17 +2185,17 @@ class App(tk.Tk):
         logo.pack(side="left", padx=(0, 10))
         draw_rounded_rect(logo, 1, 1, 35, 35, r=10, fill=THEME["primary"], outline="")
         draw_rounded_rect(logo, 9, 10, 27, 16, r=2, fill="#FFFFFF", outline="")
-        draw_rounded_rect(logo, 9, 19, 17, 26, r=2, fill="#93C5FD", outline="")
-        draw_rounded_rect(logo, 19, 19, 27, 26, r=2, fill="#60A5FA", outline="")
+        draw_rounded_rect(logo, 9, 19, 17, 26, r=2, fill="#FDE2C8", outline="")
+        draw_rounded_rect(logo, 19, 19, 27, 26, r=2, fill="#FFFFFF", outline="")
 
         btxt = tk.Frame(brand, bg=THEME["bg_sidebar"])
         btxt.pack(side="left")
-        tk.Label(btxt, text=APP_TITLE, bg=THEME["bg_sidebar"], fg="#FFFFFF",
-                 font=font(13, "bold")).pack(anchor="w")
-        tk.Label(btxt, text=SHOP_NAME, bg=THEME["bg_sidebar"], fg="#60A5FA",
+        tk.Label(btxt, text="Bike Parts POS", bg=THEME["bg_sidebar"], fg="#FFFFFF",
+                 font=font(12, "bold")).pack(anchor="w")
+        tk.Label(btxt, text=SHOP_NAME, bg=THEME["bg_sidebar"], fg=THEME["primary"],
                  font=font(8, "bold")).pack(anchor="w")
 
-        tk.Frame(sidebar, bg="#1E293B", height=1).pack(fill="x", padx=14, pady=(0, 8))
+        tk.Frame(sidebar, bg=THEME["navy_border"], height=1).pack(fill="x", padx=14, pady=(0, 8))
 
         nav_list = tk.Frame(sidebar, bg=THEME["bg_sidebar"], padx=10)
         nav_list.pack(fill="both", expand=True)
@@ -2118,7 +2210,7 @@ class App(tk.Tk):
 
         # Rounded user profile card in sidebar
         ucard = RoundedCard(sidebar, bg_parent=THEME["bg_sidebar"], card_bg=THEME["bg_sidebar_card"],
-                            border_color="#1E293B", radius=14, shadow=False, padding=10, auto_height=True)
+                            border_color=THEME["navy_border"], radius=14, shadow=False, padding=10, auto_height=True)
         ucard.pack(fill="x", padx=12, pady=12)
         ubody = ucard.body
 
@@ -2134,41 +2226,46 @@ class App(tk.Tk):
         uinfo.pack(side="left", fill="x", expand=True)
         tk.Label(uinfo, text=self.user["full_name"], bg=THEME["bg_sidebar_card"], fg="#FFFFFF",
                  font=font(9, "bold"), anchor="w").pack(anchor="w")
-        tk.Label(uinfo, text=self.user["role_name"], bg=THEME["bg_sidebar_card"], fg="#94A3B8",
+        tk.Label(uinfo, text=self.user["role_name"], bg=THEME["bg_sidebar_card"], fg="#B8C4D6",
                  font=font(8), anchor="w").pack(anchor="w")
 
         RoundedButton(ubody, text="Log out", variant="dark", radius=9, height=30,
                       command=self.show_login, bg_parent=THEME["bg_sidebar_card"]).pack(fill="x")
 
-        # ---- Right Main Shell
+        # ---- Right Main Shell (Dark Navy Navigation Bar + Light/Dark Workspace)
         main_shell = tk.Frame(self.container, bg=THEME["bg_app"])
         main_shell.pack(side="left", fill="both", expand=True)
 
-        topbar = tk.Frame(main_shell, bg=THEME["bg_card"], padx=20, pady=12)
+        topbar = tk.Frame(main_shell, bg=THEME["topbar_bg"], padx=20, pady=12)
         topbar.pack(fill="x")
-        tleft = tk.Frame(topbar, bg=THEME["bg_card"])
+        tleft = tk.Frame(topbar, bg=THEME["topbar_bg"])
         tleft.pack(side="left")
         self.page_title_var = tk.StringVar()
         self.page_sub_var = tk.StringVar()
-        tk.Label(tleft, textvariable=self.page_title_var, bg=THEME["bg_card"],
-                 fg=THEME["text"], font=font(15, "bold")).pack(anchor="w")
-        tk.Label(tleft, textvariable=self.page_sub_var, bg=THEME["bg_card"],
-                 fg=THEME["text_muted"], font=font(9)).pack(anchor="w")
+        tk.Label(tleft, textvariable=self.page_title_var, bg=THEME["topbar_bg"],
+                 fg=THEME["topbar_fg"], font=font(15, "bold")).pack(anchor="w")
+        tk.Label(tleft, textvariable=self.page_sub_var, bg=THEME["topbar_bg"],
+                 fg=THEME["topbar_sub"], font=font(9)).pack(anchor="w")
 
-        tright = tk.Frame(topbar, bg=THEME["bg_card"])
+        tright = tk.Frame(topbar, bg=THEME["topbar_bg"])
         tright.pack(side="right")
         PillBadge(tright, text=datetime.now().strftime("%a, %d %b %Y"),
-                  bg_color=THEME["bg_subtle"], fg_color=THEME["text_secondary"],
-                  bg_parent=THEME["bg_card"]).pack(side="left", padx=(0, 10))
+                  bg_color=THEME["bg_sidebar_card"], fg_color="#E1E6ED",
+                  bg_parent=THEME["topbar_bg"]).pack(side="left", padx=(0, 8))
+        mode_lbl = "☀ Light" if THEME["mode"] == "dark" else "☾ Dark"
+        RoundedButton(
+            tright, text=mode_lbl, variant="dark", radius=10,
+            height=34, command=self.toggle_theme, bg_parent=THEME["topbar_bg"],
+        ).pack(side="left", padx=(0, 8))
         if "POS" in allowed:
             self.quick_pos_btn = RoundedButton(
                 tright, text="+ New Sale (POS)", variant="primary", radius=10,
-                height=34, command=lambda: self.navigate("POS"), bg_parent=THEME["bg_card"])
+                height=34, command=lambda: self.navigate("POS"), bg_parent=THEME["topbar_bg"])
             self.quick_pos_btn.pack(side="left")
         else:
             self.quick_pos_btn = None
 
-        tk.Frame(main_shell, bg=THEME["border"], height=1).pack(fill="x")
+        tk.Frame(main_shell, bg=THEME["primary"], height=2).pack(fill="x")
 
         self.stage = tk.Frame(main_shell, bg=THEME["bg_app"])
         self.stage.pack(fill="both", expand=True)
@@ -2181,8 +2278,9 @@ class App(tk.Tk):
                 widget.grid(row=0, column=0, sticky="nsew")
                 self.pages[name] = widget
 
-        first_tab = "Dashboard" if "Dashboard" in self.pages else next(iter(self.pages))
-        self.navigate(first_tab)
+        default_tab = "Dashboard" if "Dashboard" in self.pages else next(iter(self.pages))
+        target_tab = initial_tab if initial_tab in self.pages else default_tab
+        self.navigate(target_tab)
 
     def navigate(self, name):
         if name not in self.pages:

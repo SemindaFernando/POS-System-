@@ -6,41 +6,102 @@ from tkinter import ttk
 FONT_FAMILY = "Segoe UI" if sys.platform.startswith("win") else "Helvetica"
 MONO_FONT = "Consolas" if sys.platform.startswith("win") else "Courier New"
 
-THEME = {
-    "bg_app": "#F4F6FB",
+LIGHT_THEME = {
+    "mode": "light",
+    "bg_app": "#F3F5F8",
     "bg_card": "#FFFFFF",
-    "bg_subtle": "#F8FAFC",
-    "bg_sidebar": "#0B1120",
-    "bg_sidebar_card": "#131C31",
-    "bg_sidebar_hover": "#1E293B",
-    "bg_sidebar_active": "#2563EB",
-    "border": "#E2E8F0",
-    "border_strong": "#CBD5E1",
-    "shadow": "#E6ECF5",
-    "text": "#0F172A",
-    "text_secondary": "#475569",
-    "text_muted": "#64748B",
-    "primary": "#2563EB",
-    "primary_hover": "#1D4ED8",
-    "primary_soft": "#DBEAFE",
-    "indigo": "#4F46E5",
-    "violet": "#7C3AED",
-    "violet_soft": "#F3E8FF",
-    "success": "#059669",
-    "success_hover": "#047857",
-    "success_soft": "#ECFDF5",
-    "warning": "#D97706",
-    "warning_soft": "#FFFBEB",
-    "danger": "#DC2626",
-    "danger_hover": "#B91C1C",
-    "danger_soft": "#FEF2F2",
-    "chart_bar": "#3B82F6",
-    "chart_bar_muted": "#BFDBFE",
-    "chart_daily": "#10B981",
-    "chart_daily_hover": "#059669",
+    "bg_subtle": "#F7F9FB",
+    "bg_table_head": "#EEF2F7",
+    "bg_sidebar": "#172B4D",
+    "bg_sidebar_card": "#1F365E",
+    "bg_sidebar_hover": "#233D6B",
+    "bg_sidebar_active": "#F58220",
+    "topbar_bg": "#172B4D",
+    "topbar_fg": "#FFFFFF",
+    "topbar_sub": "#B8C4D6",
+    "navy": "#172B4D",
+    "navy_border": "#284577",
+    "navy_soft": "#E9EEF5",
+    "border": "#E1E6ED",
+    "border_strong": "#CBD4E1",
+    "shadow": "#E4E9F0",
+    "text": "#252B36",
+    "text_secondary": "#788397",
+    "text_muted": "#788397",
+    "input_bg": "#FFFFFF",
+    "primary": "#F58220",
+    "primary_hover": "#DC6E12",
+    "primary_soft": "#FFF2E6",
+    "success": "#16A36A",
+    "success_hover": "#128556",
+    "success_soft": "#EAF8F1",
+    "warning": "#F5A623",
+    "warning_text": "#B9770E",
+    "warning_soft": "#FEF6E6",
+    "danger": "#E54848",
+    "danger_hover": "#C93636",
+    "danger_soft": "#FDECEC",
+    "chart_bar": "#172B4D",
+    "chart_bar_muted": "#AEBDD1",
+    "chart_daily": "#172B4D",
+    "chart_daily_hover": "#F58220",
 }
 
-DONUT_PALETTE = ["#2563EB", "#10B981", "#8B5CF6", "#F59E0B", "#EC4899", "#06B6D4"]
+DARK_THEME = {
+    "mode": "dark",
+    "bg_app": "#0B1324",
+    "bg_card": "#121E36",
+    "bg_subtle": "#182744",
+    "bg_table_head": "#1B2C4D",
+    "bg_sidebar": "#0E1A30",
+    "bg_sidebar_card": "#172B4D",
+    "bg_sidebar_hover": "#1F365E",
+    "bg_sidebar_active": "#F58220",
+    "topbar_bg": "#0E1A30",
+    "topbar_fg": "#F1F5F9",
+    "topbar_sub": "#94A3B8",
+    "navy": "#172B4D",
+    "navy_border": "#263D69",
+    "navy_soft": "#1C3159",
+    "border": "#233559",
+    "border_strong": "#324A78",
+    "shadow": "#070D1A",
+    "text": "#F1F5F9",
+    "text_secondary": "#94A3B8",
+    "text_muted": "#94A3B8",
+    "input_bg": "#0F1A2E",
+    "primary": "#F58220",
+    "primary_hover": "#DC6E12",
+    "primary_soft": "#3B2818",
+    "success": "#22C57E",
+    "success_hover": "#16A36A",
+    "success_soft": "#103227",
+    "warning": "#F5A623",
+    "warning_text": "#FBBF49",
+    "warning_soft": "#362812",
+    "danger": "#F05A5A",
+    "danger_hover": "#E54848",
+    "danger_soft": "#3B1A22",
+    "chart_bar": "#4C6FA8",
+    "chart_bar_muted": "#2D4570",
+    "chart_daily": "#5C82BE",
+    "chart_daily_hover": "#F58220",
+}
+
+LIGHT_DONUT = ["#172B4D", "#F58220", "#16A36A", "#F5A623", "#788397", "#E54848"]
+DARK_DONUT = ["#4C6FA8", "#F58220", "#22C57E", "#F5A623", "#94A3B8", "#F05A5A"]
+
+THEME = dict(LIGHT_THEME)
+DONUT_PALETTE = list(LIGHT_DONUT)
+
+
+def set_theme_mode(mode: str) -> str:
+    """Switch active palette between 'light' and 'dark' in place."""
+    norm = "dark" if str(mode).lower() == "dark" else "light"
+    THEME.clear()
+    THEME.update(DARK_THEME if norm == "dark" else LIGHT_THEME)
+    DONUT_PALETTE[:] = DARK_DONUT if norm == "dark" else LIGHT_DONUT
+    return norm
 
 
 def font(size=10, weight="normal"):
@@ -124,11 +185,13 @@ def draw_top_rounded_rect(canvas, x1, y1, x2, y2, r=6, **kwargs):
 class RoundedCard(tk.Canvas):
     """Floating rounded card with soft shadow, optional header, and inner frame."""
 
-    def __init__(self, parent, *, bg_parent=None, card_bg=THEME["bg_card"],
-                 border_color=THEME["border"], radius=16, shadow=True,
+    def __init__(self, parent, *, bg_parent=None, card_bg=None,
+                 border_color=None, radius=16, shadow=True,
                  title=None, subtitle=None, padding=16, auto_height=False,
                  accent_top=None):
         bg_parent = bg_parent or parent.cget("bg")
+        card_bg = card_bg or THEME["bg_card"]
+        border_color = border_color or THEME["border"]
         super().__init__(parent, bg=bg_parent, highlightthickness=0, bd=0)
         self.card_bg = card_bg
         self.border_color = border_color
@@ -206,22 +269,24 @@ class RoundedCard(tk.Canvas):
 class RoundedButton(tk.Canvas):
     """Smooth pill/rounded button with hover feedback."""
 
-    VARIANTS = {
-        "primary": (THEME["primary"], THEME["primary_hover"], "#FFFFFF", ""),
-        "success": (THEME["success"], THEME["success_hover"], "#FFFFFF", ""),
-        "danger": (THEME["danger_soft"], "#FEE2E2", THEME["danger"], "#FECACA"),
-        "secondary": ("#FFFFFF", THEME["bg_subtle"], THEME["text"], THEME["border_strong"]),
-        "subtle": (THEME["bg_subtle"], "#E2E8F0", THEME["text"], THEME["border"]),
-        "dark": ("#1E293B", "#334155", "#F8FAFC", ""),
-    }
+    def _palette(self, variant):
+        variants = {
+            "primary": (THEME["primary"], THEME["primary_hover"], "#FFFFFF", ""),
+            "navy": (THEME["navy"], THEME["bg_sidebar_hover"], "#FFFFFF", ""),
+            "success": (THEME["success"], THEME["success_hover"], "#FFFFFF", ""),
+            "danger": (THEME["danger_soft"], THEME["danger"], THEME["danger"], THEME["danger"]),
+            "secondary": (THEME["bg_card"], THEME["bg_subtle"], THEME["text"], THEME["border_strong"]),
+            "subtle": (THEME["bg_subtle"], THEME["border"], THEME["text"], THEME["border"]),
+            "dark": (THEME["navy"], THEME["bg_sidebar_hover"], "#FFFFFF", THEME["navy_border"]),
+        }
+        return variants.get(variant, variants["secondary"])
 
     def __init__(self, parent, text="", command=None, variant="secondary",
                  radius=10, padx=14, pady=7, height=34, width=None,
                  btn_font=None, bg_parent=None):
         bg_parent = bg_parent or parent.cget("bg")
         self.variant = variant
-        self.fill, self.hover_fill, self.fg, self.outline = self.VARIANTS.get(
-            variant, self.VARIANTS["secondary"])
+        self.fill, self.hover_fill, self.fg, self.outline = self._palette(variant)
         self.command = command
         self.radius = radius
         self._text = text
@@ -278,18 +343,20 @@ class RoundedButton(tk.Canvas):
         if h <= 10:
             h = self._init_h
         fill = self.hover_fill if (self._hover or self._pressed) else self.fill
+        fg = "#FFFFFF" if (self.variant == "danger" and (self._hover or self._pressed)) else self.fg
         draw_rounded_rect(self, 1, 1, w - 1, h - 1, r=self.radius,
                           fill=fill, outline=self.outline, width=1 if self.outline else 0)
-        self.create_text(w / 2, h / 2, text=self._text, fill=self.fg, font=self._font)
+        self.create_text(w / 2, h / 2, text=self._text, fill=fg, font=self._font)
 
 
 class RoundedEntry(tk.Canvas):
     """Modern rounded text input with focus ring, optional prefix icon, and clear/eye action."""
 
     def __init__(self, parent, textvariable=None, show="", width=None, height=38,
-                 radius=11, bg_parent=None, field_bg="#FFFFFF", justify="left",
+                 radius=11, bg_parent=None, field_bg=None, justify="left",
                  prefix=None, placeholder="", input_font=None, allow_clear=False):
         bg_parent = bg_parent or parent.cget("bg")
+        field_bg = field_bg or THEME["input_bg"]
         self._init_w = width or 200
         self._init_h = height
         super().__init__(parent, height=height, width=self._init_w, bg=bg_parent,
@@ -387,9 +454,11 @@ class RoundedEntry(tk.Canvas):
 class PillBadge(tk.Canvas):
     """Compact rounded status/metric pill."""
 
-    def __init__(self, parent, text="", bg_color=THEME["primary_soft"],
-                 fg_color=THEME["primary"], bg_parent=None, badge_font=None):
+    def __init__(self, parent, text="", bg_color=None,
+                 fg_color=None, bg_parent=None, badge_font=None):
         bg_parent = bg_parent or parent.cget("bg")
+        bg_color = bg_color or THEME["primary_soft"]
+        fg_color = fg_color or THEME["primary"]
         self._font = badge_font or font(8, "bold")
         self._text = text
         self._bg_color = bg_color
@@ -415,7 +484,8 @@ class PillBadge(tk.Canvas):
 class DonutChartCanvas(tk.Canvas):
     """Clean vector donut chart with center total and interactive hover slice highlight."""
 
-    def __init__(self, parent, size=190, bg=THEME["bg_card"]):
+    def __init__(self, parent, size=190, bg=None):
+        bg = bg or THEME["bg_card"]
         super().__init__(parent, width=size, height=size, bg=bg, highlightthickness=0, bd=0)
         self.slices = []
         self.center_title = ""
@@ -440,7 +510,7 @@ class DonutChartCanvas(tk.Canvas):
         total = sum(v for _, v, _ in self.slices)
         if total <= 0:
             self.create_oval(cx - outer_r, cy - outer_r, cx + outer_r, cy + outer_r,
-                             fill="#E2E8F0", outline="")
+                             fill=THEME["border"], outline="")
             self.create_oval(cx - inner_r, cy - inner_r, cx + inner_r, cy + inner_r,
                              fill=THEME["bg_card"], outline="")
             self.create_text(cx, cy, text="No sales", fill=THEME["text_muted"], font=font(9, "bold"))
@@ -471,12 +541,13 @@ class DonutChartCanvas(tk.Canvas):
 class BarChartCanvas(tk.Canvas):
     """Rounded-top vector bar chart with gridlines, hover tooltips, and click support."""
 
-    def __init__(self, parent, height=235, bar_color=THEME["chart_bar"],
-                 highlight_color=THEME["primary"], on_click=None):
+    def __init__(self, parent, height=235, bar_color=None,
+                 highlight_color=None, hover_color=None, on_click=None):
         super().__init__(parent, height=height, bg=THEME["bg_card"],
                          highlightthickness=0, bd=0)
-        self.bar_color = bar_color
-        self.highlight_color = highlight_color
+        self.bar_color = bar_color or THEME["chart_bar"]
+        self.highlight_color = highlight_color or THEME["primary"]
+        self.hover_color = hover_color
         self.on_click = on_click
         self.items_data = []
         self.highlight_index = None
@@ -523,7 +594,7 @@ class BarChartCanvas(tk.Canvas):
             frac = i / steps
             y = pad_t + plot_h - frac * plot_h
             val = max_val * frac
-            color = "#CBD5E1" if i == 0 else "#F1F5F9"
+            color = THEME["border_strong"] if i == 0 else THEME["bg_app"]
             self.create_line(pad_l, y, w - pad_r, y, fill=color, width=1)
             self.create_text(pad_l - 8, y, text=compact_num(val), anchor="e",
                              fill=THEME["text_muted"], font=font(8))
@@ -546,12 +617,12 @@ class BarChartCanvas(tk.Canvas):
             is_hi = idx == self.highlight_index
             is_hov = idx == self.hover_index
             if val <= 0:
-                fill = "#E2E8F0"
+                fill = THEME["border"]
                 draw_top_rounded_rect(self, x1, base_y - 3, x2, base_y, r=2, fill=fill, outline="")
                 y1 = base_y - 3
             else:
                 if is_hov:
-                    fill = THEME["primary_hover"] if self.highlight_index is not None else THEME["success_hover"]
+                    fill = self.hover_color or (THEME["primary_hover"] if self.highlight_index is not None else THEME["primary"])
                 elif is_hi:
                     fill = self.highlight_color
                 else:
@@ -591,9 +662,9 @@ class BarChartCanvas(tk.Canvas):
             ty = min(canvas_h - th - 8, top_y + 10)
 
         draw_rounded_rect(self, tx + 2, ty + 3, tx + tw + 2, ty + th + 3, r=10,
-                          fill="#CBD5E1", outline="")
+                          fill=THEME["border_strong"], outline="")
         draw_rounded_rect(self, tx, ty, tx + tw, ty + th, r=10,
-                          fill=THEME["bg_sidebar"], outline="#334155")
+                          fill=THEME["bg_sidebar"], outline=THEME["navy_border"])
         for i, ln in enumerate(lines):
             self.create_text(tx + 11, ty + 9 + i * line_h, text=ln, anchor="nw",
                              fill="#FFFFFF" if i == 0 else "#CBD5E1",
@@ -675,9 +746,9 @@ class ModernScrollbar(tk.Canvas):
         w = max(8, self.winfo_width())
         h = max(20, self.winfo_height())
         if self._hover or self._dragging:
-            draw_rounded_rect(self, 1, 2, w - 1, h - 2, r=4, fill="#EEF2F6", outline="")
+            draw_rounded_rect(self, 1, 2, w - 1, h - 2, r=4, fill=THEME["bg_app"], outline="")
         y1, y2, _, _, _ = self._thumb_coords()
-        color = "#64748B" if self._dragging else ("#94A3B8" if self._hover else "#CBD5E1")
+        color = THEME["text_secondary"] if self._dragging else ("#9BA6B8" if self._hover else THEME["border_strong"])
         draw_rounded_rect(self, 2, y1, w - 2, y2, r=3, fill=color, outline="")
 
     def _on_press(self, event):
@@ -715,8 +786,9 @@ class RoundedSelect(tk.Canvas):
     """Modern rounded dropdown select with smooth floating popup menu."""
 
     def __init__(self, parent, textvariable=None, values=(), width=170, height=36,
-                 radius=10, bg_parent=None, field_bg="#FFFFFF", on_change=None):
+                 radius=10, bg_parent=None, field_bg=None, on_change=None):
         bg_parent = bg_parent or parent.cget("bg")
+        field_bg = field_bg or THEME["input_bg"]
         self._init_w = width
         self._init_h = height
         super().__init__(parent, width=width, height=height, bg=bg_parent,
@@ -763,7 +835,7 @@ class RoundedSelect(tk.Canvas):
         if h <= 16:
             h = self._init_h
         is_open = self._popup is not None and self._popup.winfo_exists()
-        outline = THEME["primary"] if is_open else ("#94A3B8" if self._hover else THEME["border_strong"])
+        outline = THEME["primary"] if is_open else (THEME["navy"] if self._hover else THEME["border_strong"])
         bw = 2 if is_open else 1
         draw_rounded_rect(self, 1, 1, w - 1, h - 1, r=self.radius,
                           fill=self.field_bg, outline=outline, width=bw)
@@ -811,17 +883,17 @@ class RoundedSelect(tk.Canvas):
             ry = max(10, self.winfo_rooty() - pop_h - 4)
         popup.geometry(f"{w}x{pop_h}+{rx}+{ry}")
 
-        box = tk.Frame(popup, bg="#FFFFFF", bd=0)
+        box = tk.Frame(popup, bg=THEME["bg_card"], bd=0)
         box.pack(fill="both", expand=True, padx=1, pady=1)
 
-        cv = tk.Canvas(box, bg="#FFFFFF", highlightthickness=0, bd=0, yscrollincrement=2)
+        cv = tk.Canvas(box, bg=THEME["bg_card"], highlightthickness=0, bd=0, yscrollincrement=2)
         cv._scrollable_canvas = True
-        sb = ModernScrollbar(box, command=cv.yview, bg_parent="#FFFFFF", width=9)
+        sb = ModernScrollbar(box, command=cv.yview, bg_parent=THEME["bg_card"], width=9)
         cv.configure(yscrollcommand=sb.set)
         sb.pack(side="right", fill="y", padx=(0, 2), pady=4)
         cv.pack(side="left", fill="both", expand=True, padx=(4, 0), pady=4)
 
-        list_fr = tk.Frame(cv, bg="#FFFFFF")
+        list_fr = tk.Frame(cv, bg=THEME["bg_card"])
         win_id = cv.create_window((0, 0), window=list_fr, anchor="nw")
         list_fr.bind("<Configure>", lambda e: cv.configure(scrollregion=cv.bbox("all")))
         cv.bind("<Configure>", lambda e: cv.itemconfigure(win_id, width=e.width))
@@ -829,7 +901,7 @@ class RoundedSelect(tk.Canvas):
         current = self.var.get()
         for val in self._values:
             selected = val == current
-            bg_item = THEME["primary_soft"] if selected else "#FFFFFF"
+            bg_item = THEME["primary_soft"] if selected else THEME["bg_card"]
             fg_item = THEME["primary"] if selected else THEME["text"]
             lbl = tk.Label(
                 list_fr, text=("✓  " if selected else "    ") + str(val),
@@ -841,7 +913,7 @@ class RoundedSelect(tk.Canvas):
             lbl.bind("<Enter>", lambda e, w=lbl, s=selected: w.configure(
                 bg=THEME["primary_soft"] if s else THEME["bg_subtle"]))
             lbl.bind("<Leave>", lambda e, w=lbl, s=selected: w.configure(
-                bg=THEME["primary_soft"] if s else "#FFFFFF"))
+                bg=THEME["primary_soft"] if s else THEME["bg_card"]))
             lbl.bind("<Button-1>", lambda e, v=val: self._pick(v))
 
         popup.bind("<Escape>", lambda e: self._close())
@@ -871,7 +943,8 @@ class RoundedSelect(tk.Canvas):
 class ScrollablePage(tk.Frame):
     """Smooth touchpad & touchscreen-scrollable page container with ModernScrollbar."""
 
-    def __init__(self, parent, bg=THEME["bg_app"]):
+    def __init__(self, parent, bg=None):
+        bg = bg or THEME["bg_app"]
         super().__init__(parent, bg=bg)
         self.canvas = tk.Canvas(self, bg=bg, highlightthickness=0, bd=0, yscrollincrement=2)
         self.canvas._scrollable_canvas = True
@@ -884,6 +957,35 @@ class ScrollablePage(tk.Frame):
         self._win_id = self.canvas.create_window((0, 0), window=self.inner, anchor="nw")
         self.inner.bind("<Configure>", lambda e: self.canvas.configure(scrollregion=self.canvas.bbox("all")))
         self.canvas.bind("<Configure>", lambda e: self.canvas.itemconfigure(self._win_id, width=e.width))
+
+
+class RoundedTable(tk.Canvas):
+    """Rounded bordered container that makes Treeview tables stand out cleanly."""
+
+    def __init__(self, parent, *, bg_parent=None, radius=12, border_color=None,
+                 fill_color=None, init_height=220):
+        bg_parent = bg_parent or parent.cget("bg")
+        border_color = border_color or THEME["border"]
+        fill_color = fill_color or THEME["bg_card"]
+        super().__init__(parent, bg=bg_parent, height=init_height, highlightthickness=0, bd=0)
+        self.radius = radius
+        self.border_color = border_color
+        self.fill_color = fill_color
+        self.inner = tk.Frame(self, bg=fill_color, bd=0, highlightthickness=0)
+        self._win_id = self.create_window(0, 0, window=self.inner, anchor="nw")
+        self.bind("<Configure>", self._on_resize)
+
+    def _on_resize(self, event):
+        w, h = event.width, event.height
+        if w < 20 or h < 20:
+            return
+        self.delete("tbl_bg")
+        draw_rounded_rect(self, 1, 1, w - 1, h - 1, r=self.radius,
+                          fill=self.fill_color, outline=self.border_color, width=1, tags="tbl_bg")
+        self.tag_lower("tbl_bg")
+        pad = 6
+        self.coords(self._win_id, pad, pad)
+        self.itemconfigure(self._win_id, width=max(10, w - pad * 2), height=max(10, h - pad * 2))
 
 
 def install_touch_and_wheel_scroll(root):

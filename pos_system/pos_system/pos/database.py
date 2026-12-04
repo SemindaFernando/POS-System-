@@ -150,6 +150,11 @@ CREATE INDEX IF NOT EXISTS idx_products_name   ON products(product_name);
 CREATE INDEX IF NOT EXISTS idx_sales_date      ON sales(sale_date);
 CREATE INDEX IF NOT EXISTS idx_sale_items_sale ON sale_items(sale_id);
 CREATE INDEX IF NOT EXISTS idx_movements_prod  ON stock_movements(product_id);
+
+CREATE TABLE IF NOT EXISTS settings (
+    key    TEXT PRIMARY KEY,
+    value  TEXT
+);
 """
 
 
